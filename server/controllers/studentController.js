@@ -1,0 +1,283 @@
+const StudentRecord = require('../models/StudentRecord');
+
+const ALL_SUBJECTS = [
+  'maths', 'english', 'kiswahili', 'language', 'reading',
+  'environmental', 'integrated', 'creative', 'cre',
+  'kusoma', 'social', 'pretech', 'agriculture'
+];
+
+// ── Rubric thresholds (matches frontend) ──────────────────────────────────────
+const getRubric = (mean) => {
+  if (mean >= 80) return 'Exceeds Expectations (E.E)';
+  if (mean >= 65) return 'Meets Expectations (M.E)';
+  if (mean >= 50) return 'Approaching Expectations (A.E)';
+  return 'Below Expectations (B.E)';
+};
+
+// ── Term / exam-type mappings ─────────────────────────────────────────────────
+const TERM_KEY_MAP = {
+  'term 1': 'term1', 'term1': 'term1',
+  'term 2': 'term2', 'term2': 'term2',
+  'term 3': 'term3', 'term3': 'term3'
+};
+const TERM_DISPLAY_MAP = { term1: 'Term 1', term2: 'Term 2', term3: 'Term 3' };
+
+const EXAM_TYPE_MAP = {
+  'opener':   'opener',
+  'midterm':  'midterm',
+  'endterm':  'endterm',
+  'end term': 'endterm',
+  'end-term': 'endterm'
+};
+
+// ── Normalisation ─────────────────────────────────────────────────────────────
+const normalizeStudentName = (name) => {
+  if (!name) return '';
+  return name
+    .trim().toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/[''`]/g, "'")
+    .replace(/[-–—]/g, '-')
+    .replace(/[^\w\s'-]/g, '')
+    .trim();
+};
+const normalizeKey = (str) =>
+  str ? str.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[^\w\s]/g, '').trim() : '';
+
+// ── Termly average (weighted: opener 30%, midterm 30%, endterm 40%) ───────────
+const calculateTermlyAverage = (termData) => {
+  const opener  = termData?.opener;
+  const midterm = termData?.midterm;
+  const endterm = termData?.endterm;
+
+  const hasOpener  = opener  && opener.examStatus  !== 'absent' && opener.mean  != null;
+  const hasMidterm = midterm && midterm.examStatus !== 'absent' && midterm.mean != null;
+  const hasEndterm = endterm && endterm.examStatus !== 'absent' && endterm.mean != null;
+
+  // Only compute once all three exams are present
+  if (!hasOpener || !hasMidterm || !hasEndterm) return null;
+
+  const avg = (opener.mean * 0.3) + (midterm.mean * 0.3) + (endterm.mean * 0.4);
+  return parseFloat(avg.toFixed(2));
+};
+
+// ── Flatten one StudentRecord into the "flat" format the frontend expects ─────
+const flattenRecord = (record) => {
+  const results = [];
+  ['term1', 'term2', 'term3'].forEach((termKey) => {
+    const termData = record[termKey];
+    if (!termData) return;
+
+    ['opener', 'midterm', 'endterm'].forEach((examTypeKey) => {
+      const examData = termData[examTypeKey];
+      if (!examData || !examData.examStatus) return;
+
+      const flat = {
+        _id:             `${record._id}_${termKey}_${examTypeKey}`,
+        studentRecordId: record._id.toString(),
+        name:            record.name,
+        class:           record.class,
+        academicYear:    record.academicYear,
+        term:            TERM_DISPLAY_MAP[termKey],
+        examType:        examTypeKey,
+        examStatus:      examData.examStatus,
+        mean:            examData.mean,
+        rubric:          examData.rubric,
+        termlyAverage:   termData.termlyAverage,
+        termlyRubric:    termData.termlyRubric
+      };
+      ALL_SUBJECTS.forEach((s) => { flat[s] = examData[s]; });
+      results.push(flat);
+    });
+  });
+  return results;
+};
+
+// ── Controller: Upsert marks ──────────────────────────────────────────────────
+exports.upsertMarks = async (req, res) => {
+  try {
+    const {
+      name, class: className, academicYear,
+      term, examType,
+      examStatus = 'sat',
+      mean, rubric,
+      ...rest
+    } = req.body;
+
+    if (!name || !className || !academicYear || !term || !examType) {
+      return res.status(400).json({
+        error: 'name, class, academicYear, term, and examType are all required'
+      });
+    }
+
+    const termKey = TERM_KEY_MAP[term.trim().toLowerCase()];
+    if (!termKey) {
+      return res.status(400).json({
+        error: `Invalid term "${term}". Use "Term 1", "Term 2", or "Term 3".`
+      });
+    }
+
+    const examTypeKey = EXAM_TYPE_MAP[examType.trim().toLowerCase()];
+    if (!examTypeKey) {
+      return res.status(400).json({
+        error: `Invalid examType "${examType}". Use "opener", "midterm", or "endterm".`
+      });
+    }
+
+    // Build the exam-slot payload
+    const examData = { examStatus };
+    if (examStatus === 'absent') {
+      ALL_SUBJECTS.forEach((s) => { examData[s] = null; });
+      examData.mean   = null;
+      examData.rubric = '';
+    } else {
+      ALL_SUBJECTS.forEach((s) => {
+        const val = rest[s];
+        examData[s] = (val !== undefined && val !== '') ? parseFloat(val) : null;
+      });
+      examData.mean   = (mean !== undefined && mean !== '') ? parseFloat(mean) : null;
+      examData.rubric = rubric || '';
+    }
+
+    // Find or create the student record
+    const nameKey        = normalizeStudentName(name);
+    const classKey       = normalizeKey(className);
+    const academicYearKey = academicYear.toString().trim();
+
+    let record = await StudentRecord.findOne({ nameKey, classKey, academicYearKey });
+    if (!record) {
+      record = new StudentRecord({
+        name: name.trim(),
+        class: className.trim(),
+        academicYear: academicYearKey,
+        nameKey,
+        classKey,
+        academicYearKey
+      });
+    }
+
+    // Stamp the specific exam slot
+    if (!record[termKey]) record[termKey] = {};
+    record[termKey][examTypeKey] = examData;
+
+    // Re-compute termly average after updating the slot
+    const termData = record[termKey];
+    termData.termlyAverage = calculateTermlyAverage(termData);
+    termData.termlyRubric  =
+      termData.termlyAverage !== null ? getRubric(termData.termlyAverage) : '';
+
+    record[termKey] = termData;
+    record.markModified(termKey);  // necessary for nested Mongoose objects
+
+    await record.save();
+
+    res.json({
+      success: true,
+      studentRecordId: record._id,
+      termlyAverage:   termData.termlyAverage,
+      termlyRubric:    termData.termlyRubric,
+      record
+    });
+  } catch (err) {
+    if (err.code === 11000) {
+      return res.status(409).json({ error: 'Duplicate student record conflict.' });
+    }
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ── Controller: Get all students (flat, filtered by academicYear) ──────────────
+exports.getAll = async (req, res) => {
+  try {
+    const { academicYear } = req.query;
+    const query = {};
+    if (academicYear) query.academicYearKey = academicYear.toString().trim();
+
+    const records = await StudentRecord.find(query);
+    res.json(records.flatMap(flattenRecord));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ── Controller: Get by class (flat) ──────────────────────────────────────────
+exports.getByClass = async (req, res) => {
+  try {
+    const { academicYear } = req.query;
+    const classKey = normalizeKey(req.params.className);
+    const query = { classKey };
+    if (academicYear) query.academicYearKey = academicYear.toString().trim();
+
+    const records = await StudentRecord.find(query);
+    res.json(records.flatMap(flattenRecord));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ── Controller: Get by class + examType (optionally filter by term) ───────────
+exports.getByClassAndExamType = async (req, res) => {
+  try {
+    const { academicYear, term } = req.query;
+    const classKey    = normalizeKey(req.params.className);
+    const examTypeKey = EXAM_TYPE_MAP[req.params.examType?.trim().toLowerCase()]
+                        || req.params.examType;
+    const query = { classKey };
+    if (academicYear) query.academicYearKey = academicYear.toString().trim();
+
+    const records = await StudentRecord.find(query);
+    let flat = records.flatMap(flattenRecord)
+                      .filter((f) => f.examType === examTypeKey);
+    if (term) flat = flat.filter((f) => f.term === term);
+    res.json(flat);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ── Controller: Get by examType across all classes ────────────────────────────
+exports.getByExamType = async (req, res) => {
+  try {
+    const { academicYear } = req.query;
+    const examTypeKey = EXAM_TYPE_MAP[req.params.examType?.trim().toLowerCase()]
+                        || req.params.examType;
+    const query = {};
+    if (academicYear) query.academicYearKey = academicYear.toString().trim();
+
+    const records = await StudentRecord.find(query);
+    const flat = records.flatMap(flattenRecord)
+                        .filter((f) => f.examType === examTypeKey);
+    res.json(flat);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ── Controller: Get raw StudentRecord by id ────────────────────────────────────
+exports.getById = async (req, res) => {
+  try {
+    const record = await StudentRecord.findById(req.params.id);
+    if (!record) return res.status(404).json({ error: 'Student record not found' });
+    res.json(record);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ── Controller: Delete a student record ────────────────────────────────────────
+exports.deleteRecord = async (req, res) => {
+  try {
+    const { id } = req.params;
+    // Support both raw MongoDB _id and composite flat IDs (e.g., "abc_term1_opener")
+    const mongoId = id.includes('_') ? id.split('_')[0] : id;
+    const result = await StudentRecord.findByIdAndDelete(mongoId);
+    if (!result) return res.status(404).json({ error: 'Record not found' });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+exports.flattenRecord       = flattenRecord;
+exports.getRubric           = getRubric;
+exports.calculateTermlyAverage = calculateTermlyAverage;

@@ -1,0 +1,92 @@
+// New structured API for the StudentRecord model.
+// Each student has ONE document per academic year; marks are nested by term → examType.
+
+const getBaseUrl = () =>
+  window.location.hostname === 'localhost'
+    ? 'http://localhost:5000/api/students'
+    : `${window.location.protocol}//${window.location.hostname}:5000/api/students`;
+
+const authHeaders = () => ({
+  'Content-Type': 'application/json',
+  Authorization: `Bearer ${localStorage.getItem('sv_token') || ''}`
+});
+
+const handleResponse = async (response) => {
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.error || `Request failed: ${response.statusText}`);
+  }
+  return response.json();
+};
+
+/**
+ * Upsert marks for one student.
+ *
+ * Required fields in `data`:
+ *   name, class, academicYear, term ("Term 1" | "Term 2" | "Term 3"),
+ *   examType ("opener" | "midterm" | "endterm"),
+ *   examStatus ("sat" | "absent" | "incomplete"),
+ *   mean, rubric, plus all applicable subject scores.
+ *
+ * Returns { success, studentRecordId, termlyAverage, termlyRubric, record }.
+ */
+export const upsertStudentMarks = async (data) =>
+  handleResponse(
+    await fetch(`${getBaseUrl()}/upsert`, {
+      method:  'POST',
+      headers: authHeaders(),
+      body:    JSON.stringify(data)
+    })
+  );
+
+/**
+ * Fetch all records for a class (flat format — one object per exam sitting).
+ * Optionally filter by academicYear and/or term.
+ */
+export const fetchStudentsByClass = async (className, academicYear = null, term = null) => {
+  let url = `${getBaseUrl()}/class/${encodeURIComponent(className)}`;
+  const params = new URLSearchParams();
+  if (academicYear) params.append('academicYear', academicYear);
+  if (term)         params.append('term', term);
+  if ([...params].length) url += `?${params.toString()}`;
+  return handleResponse(await fetch(url, { headers: authHeaders() }));
+};
+
+/**
+ * Fetch records for a class + examType (flat format).
+ * Used by the exam pages to pre-populate the grid.
+ */
+export const fetchStudentsByClassAndExamType = async (
+  className,
+  examType,
+  academicYear = null,
+  term = null
+) => {
+  let url = `${getBaseUrl()}/class/${encodeURIComponent(className)}/exam/${examType}`;
+  const params = new URLSearchParams();
+  if (academicYear) params.append('academicYear', academicYear);
+  if (term)         params.append('term', term);
+  if ([...params].length) url += `?${params.toString()}`;
+  return handleResponse(await fetch(url, { headers: authHeaders() }));
+};
+
+/**
+ * Fetch all records for the school (flat format).
+ */
+export const fetchAllStudents = async (academicYear = null) => {
+  const url = academicYear
+    ? `${getBaseUrl()}?academicYear=${academicYear}`
+    : getBaseUrl();
+  return handleResponse(await fetch(url, { headers: authHeaders() }));
+};
+
+/**
+ * Delete a student record by its MongoDB _id.
+ */
+export const deleteStudentRecord = async (id) =>
+  handleResponse(
+    await fetch(`${getBaseUrl()}/${id}`, {
+      method:  'DELETE',
+      headers: authHeaders()
+    })
+  );
