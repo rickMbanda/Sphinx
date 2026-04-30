@@ -23,6 +23,7 @@ const StudentManager = () => {
   const [loading, setLoading]             = useState(false);
   const [submitting, setSubmitting]       = useState(false);
   const [feedback, setFeedback]           = useState(null);
+  const [searchQuery, setSearchQuery]     = useState('');
 
   const showFeedback = (type, message) => {
     setFeedback({ type, message });
@@ -42,6 +43,14 @@ const StudentManager = () => {
   }, [selectedClass, selectedYear]);
 
   useEffect(() => { loadRoster(); }, [loadRoster]);
+
+  // Clear the search box whenever the class or year filter changes
+  useEffect(() => { setSearchQuery(''); }, [selectedClass, selectedYear]);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredRoster = normalizedQuery
+    ? roster.filter((s) => (s.name || '').toLowerCase().includes(normalizedQuery))
+    : roster;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -293,13 +302,58 @@ const StudentManager = () => {
             {selectedClass} — {selectedYear} Roster
           </h3>
           <span style={styles.countBadge}>
-            {loading ? 'Loading…' : `${roster.length} student${roster.length === 1 ? '' : 's'}`}
+            {loading
+              ? 'Loading…'
+              : normalizedQuery
+                ? `${filteredRoster.length} of ${roster.length} shown`
+                : `${roster.length} student${roster.length === 1 ? '' : 's'}`}
           </span>
         </div>
+
+        {roster.length > 0 && (
+          <div style={{ position: 'relative', marginBottom: '16px' }}>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="🔍 Search students by name…"
+              style={{
+                ...styles.input,
+                paddingRight: searchQuery ? '44px' : '16px'
+              }}
+              autoComplete="off"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                title="Clear search"
+                style={{
+                  position: 'absolute',
+                  right: '12px',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  background: 'transparent',
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontSize: '1.1rem',
+                  color: '#6b7280',
+                  padding: '4px 8px'
+                }}
+              >
+                ✕
+              </button>
+            )}
+          </div>
+        )}
 
         {!loading && roster.length === 0 ? (
           <div style={styles.emptyState}>
             No students in {selectedClass} for {selectedYear} yet. Add the first one above.
+          </div>
+        ) : !loading && filteredRoster.length === 0 ? (
+          <div style={styles.emptyState}>
+            No students match "<strong>{searchQuery}</strong>" in {selectedClass} ({selectedYear}).
           </div>
         ) : (
           <table style={styles.table}>
@@ -312,7 +366,7 @@ const StudentManager = () => {
               </tr>
             </thead>
             <tbody>
-              {roster.map((s, i) => (
+              {filteredRoster.map((s, i) => (
                 <tr key={s._id}>
                   <td style={styles.td}>{i + 1}</td>
                   <td style={{ ...styles.td, fontWeight: 600, color: '#1f2937' }}>{s.name}</td>
