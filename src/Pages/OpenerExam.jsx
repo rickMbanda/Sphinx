@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import DataEntryGrid from '../Components/DataEntryGrid';
 import { calculateMean, calculateRubric } from '../Utils/calculations';
-import { upsertStudentMarks, fetchStudentsByClassAndExamType } from '../api/students';
+import { upsertStudentMarks } from '../api/students';
+import { loadGradingRows } from '../Utils/loadGradingRows';
 import ExamNavigation from '../Components/ExamNavigation';
 import { getSubjectsByClass } from '../Utils/subjectsByClass';
 import { useAuth } from '../contexts/AuthContext';
@@ -32,36 +33,23 @@ const OpenerExam = () => {
   const [students, setStudents] = useState([makeEmptyStudent()]);
   const [loadingExisting, setLoadingExisting] = useState(true);
 
-  // Pre-populate grid with any already-saved marks for this term / exam type
+  // Pre-populate grid with the full class roster, merged with any existing marks
   useEffect(() => {
     const load = async () => {
       setLoadingExisting(true);
       try {
-        const existing = await fetchStudentsByClassAndExamType(
-          selectedClass, 'opener', selectedYear, selectedTerm
-        );
-        if (existing && existing.length > 0) {
-          const rows = existing.map((rec, i) => {
-            const row = {
-              id:           Date.now() + i,
-              _id:          rec._id,
-              studentRecordId: rec.studentRecordId,
-              name:         rec.name,
-              mean:         rec.mean ?? '',
-              rubric:       rec.rubric ?? '',
-              examStatus:   rec.examStatus || 'sat',
-              examType:     'opener',
-              class:        selectedClass,
-              term:         selectedTerm,
-              academicYear: selectedYear
-            };
-            subjects.forEach(sub => { row[sub] = rec[sub] ?? ''; });
-            return row;
-          });
+        const rows = await loadGradingRows({
+          selectedClass,
+          selectedYear,
+          selectedTerm,
+          examType: 'opener',
+          subjects
+        });
+        if (rows.length > 0) {
           setStudents([...rows, makeEmptyStudent()]);
         }
       } catch (err) {
-        console.error('Could not load existing opener marks:', err);
+        console.error('Could not load class roster for opener:', err);
       } finally {
         setLoadingExisting(false);
       }

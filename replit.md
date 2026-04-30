@@ -105,11 +105,17 @@ Kept for backward compatibility. All 2,519 historical flat records were migrated
 
 - All 2025 records were purged (943 StudentRecord docs + 2088 legacy Result rows deleted).
 - All 2026 records that were not Term 1 Midterm or Term 1 Endterm were purged (363 opener slots cleared, 328 student docs that had only opener data dropped).
-- Current dataset: **68 StudentRecord docs in 2026**, all Term 1 Midterm. Endterm slots are open and can be entered going forward.
+- Current dataset: **68 StudentRecord docs in 2026**, all Term 1 Midterm. By class: **Grade 1 = 38, Playgroup = 30**. Endterm slots are open and can be entered going forward.
 
 # Data Entry Permissions
 
 - The "+ Add Student" button has been removed from the data entry grid (`src/Components/DataEntryGrid.jsx`). Teachers can only enter marks against the existing roster; only the admin should add new students through admin tooling.
+
+# Data Entry Grid Pre-population
+
+- `src/Utils/loadGradingRows.js` is shared by `OpenerExam`, `MidtermExam`, and `EndTermExam`. It fetches the full class roster for the academic year (`fetchStudentsByClass`) and merges in any existing marks for the specific (term × examType) being entered (`fetchStudentsByClassAndExamType`).
+- Result: opening any exam page shows every student in the class as a row, with marks pre-filled where they exist and blank rows where they don't. Rows are sorted alphabetically by name.
+- A class with zero records (e.g. PP1 today) will load an empty grid until an admin adds students.
 
 # External Dependencies
 
