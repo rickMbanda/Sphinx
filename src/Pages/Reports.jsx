@@ -237,6 +237,8 @@ const Reports = () => {
     if (!selectedStudent || !individualRef.current) return;
 
     setDownloadingIndividual(true);
+    // Activate the single-page compact layout for the captured PDF.
+    document.body.classList.add('report-print-mode');
     try {
       // Hide buttons and navigation during capture
       const style = document.createElement('style');
@@ -247,6 +249,12 @@ const Reports = () => {
         .exam-nav { display: none !important; }
       `;
       document.head.appendChild(style);
+
+      // Allow the compact layout + chart resize to settle before capture.
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      );
+      await new Promise((resolve) => setTimeout(resolve, 250));
 
       const canvas = await html2canvas(individualRef.current, {
         scale: 2,
@@ -283,6 +291,7 @@ const Reports = () => {
       console.error('Error generating PDF:', error);
       alert('Error generating PDF. Please try again.');
     } finally {
+      document.body.classList.remove('report-print-mode');
       setDownloadingIndividual(false);
     }
   }, [selectedStudent, printOrientation]);
@@ -315,6 +324,8 @@ const Reports = () => {
     // reports + Chart.js charts before we hand off to the browser print dialog.
     setBatchPreparing(true);
     setBatchPrinting(true);
+    // Activate the single-page compact layout for every report in the batch.
+    document.body.classList.add('report-print-mode');
 
     // Wait for React to commit + Chart.js to finish drawing every chart.
     // Wait scales with the number of reports being rendered.
@@ -387,6 +398,7 @@ const Reports = () => {
 
     const cleanup = () => {
       if (styleSheet.parentNode) styleSheet.parentNode.removeChild(styleSheet);
+      document.body.classList.remove('report-print-mode');
       setBatchPrinting(false);
       window.removeEventListener('afterprint', cleanup);
     };
@@ -609,6 +621,17 @@ const Reports = () => {
         const existingStyles = document.querySelectorAll('[data-print-styles]');
         existingStyles.forEach(style => style.remove());
 
+        // Activate the single-page compact layout for the printed page.
+        document.body.classList.add('report-print-mode');
+
+        // Restore the live layout once the print dialog is closed (whether
+        // the user printed or cancelled). Bound once per print invocation.
+        const restore = () => {
+          document.body.classList.remove('report-print-mode');
+          window.removeEventListener('afterprint', restore);
+        };
+        window.addEventListener('afterprint', restore);
+
         // Add new print styles with current orientation
         const printStyles = `
           @media print {
@@ -643,7 +666,7 @@ const Reports = () => {
             }
             @page {
               size: ${printOrientation === 'landscape' ? 'landscape' : 'portrait'};
-              margin: 0.5in;
+              margin: 0.3in 0.4in;
             }
           }
         `;
@@ -654,7 +677,8 @@ const Reports = () => {
         styleSheet.setAttribute('data-print-styles', 'true');
         document.head.appendChild(styleSheet);
 
-        setTimeout(resolve, 100);
+        // Allow the compact layout to apply + chart to resize before print.
+        setTimeout(resolve, 250);
       });
     }
   });

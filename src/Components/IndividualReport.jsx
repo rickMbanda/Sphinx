@@ -14,6 +14,7 @@ import {
   getSubjectDisplayName,
   getRubric,
 } from "../Utils/subjectsByClass";
+import "./individualReportPrint.css";
 
 ChartJS.register(
   CategoryScale,
@@ -533,25 +534,26 @@ const IndividualReport = ({ student, classData, historicalData = [] }) => {
   };
 
   return (
-    <div style={styles.container} className="print-container">
-      <div style={styles.letterheadContainer}>
+    <div style={styles.container} className="print-container report-card">
+      <div style={styles.letterheadContainer} className="report-letterhead">
         <img
           src="Letterhead.png"
           alt="School Letterhead"
           style={styles.letterheadImage}
+          className="report-letterhead-img"
         />
       </div>
 
-      <div style={styles.titleSection}>
-        <h2 style={styles.reportTitle}>INDIVIDUAL ACADEMIC REPORT</h2>
-        <p style={styles.subtitle}>
+      <div style={styles.titleSection} className="report-title-section">
+        <h2 style={styles.reportTitle} className="report-title">INDIVIDUAL ACADEMIC REPORT</h2>
+        <p style={styles.subtitle} className="report-subtitle">
           {student.term} - {displayExamType} Examination
           {student.academicYear ? ` · Academic Year ${student.academicYear}` : ''}
         </p>
       </div>
 
-      <div style={styles.topSection}>
-        <div style={styles.studentInfoCompact}>
+      <div style={styles.topSection} className="report-top-section">
+        <div style={styles.studentInfoCompact} className="report-info-card">
           <div style={styles.infoRow}>
             <span style={styles.label}>Student Name:</span>
             <span style={styles.value}>{student.name}</span>
@@ -595,12 +597,12 @@ const IndividualReport = ({ student, classData, historicalData = [] }) => {
         </div>
 
         {chartData && (
-          <div style={styles.chartContainer}>
-            <h3 style={styles.chartTitle}>📊 Performance vs Class Average</h3>
-            <div style={styles.chartWrapper}>
+          <div style={styles.chartContainer} className="report-chart">
+            <h3 style={styles.chartTitle} className="report-chart-title">📊 Performance vs Class Average</h3>
+            <div style={styles.chartWrapper} className="report-chart-wrapper">
               <Bar data={chartData} options={chartOptions} />
             </div>
-            <div style={styles.chartLegend}>
+            <div style={styles.chartLegend} className="report-chart-legend">
               Individual vs Class Average Comparison
             </div>
           </div>
@@ -608,7 +610,7 @@ const IndividualReport = ({ student, classData, historicalData = [] }) => {
       </div>
 
       {shouldShowTrend && trendAnalysis && (
-        <div style={styles.trendSection}>
+        <div style={styles.trendSection} className="report-trend">
           <h3
             style={{
               color: "#1565c0",
@@ -675,11 +677,11 @@ const IndividualReport = ({ student, classData, historicalData = [] }) => {
         </div>
       )}
 
-      <h3 style={{ color: "#2c3e50", marginBottom: "15px", fontSize: "18px" }}>
+      <h3 className="report-subjects-heading" style={{ color: "#2c3e50", marginBottom: "15px", fontSize: "18px" }}>
         Subject Performance
       </h3>
 
-      <table style={styles.table}>
+      <table style={styles.table} className="report-subjects-table">
         <thead>
           <tr>
             <th style={styles.tableHeader}>Subject</th>
@@ -718,6 +720,7 @@ const IndividualReport = ({ student, classData, historicalData = [] }) => {
       </table>
 
       <div
+        className="report-summary"
         style={{
           ...styles.remarksSection,
           background: "#ffffff",
@@ -798,6 +801,7 @@ const IndividualReport = ({ student, classData, historicalData = [] }) => {
 
       {/* Class Teacher's Comments - Blank for manual writing */}
       <div
+        className="report-teacher"
         style={{
           marginTop: "20px",
           padding: "15px",
@@ -808,11 +812,13 @@ const IndividualReport = ({ student, classData, historicalData = [] }) => {
         }}
       >
         <h3
+          className="report-teacher-title"
           style={{ color: "#1565c0", marginBottom: "10px", fontSize: "14px" }}
         >
           📝 Class Teacher's Comments
         </h3>
         <div
+          className="report-teacher-box"
           style={{
             border: "1px solid #cbd5e1",
             borderRadius: "6px",
@@ -827,6 +833,7 @@ const IndividualReport = ({ student, classData, historicalData = [] }) => {
 
       {/* Principal's Stamp - Blank space for physical stamp */}
       <div
+        className="report-stamp"
         style={{
           marginTop: "25px",
           padding: "20px",
@@ -840,11 +847,13 @@ const IndividualReport = ({ student, classData, historicalData = [] }) => {
       >
         <div>
           <h3
+            className="report-stamp-title"
             style={{ color: "#dc2626", marginBottom: "5px", fontSize: "16px" }}
           >
             🎯 Principal's Stamp
           </h3>
           <div
+            className="report-stamp-box"
             style={{
               width: "220px",
               height: "120px",
@@ -860,6 +869,7 @@ const IndividualReport = ({ student, classData, historicalData = [] }) => {
         </div>
         <div style={{ textAlign: "right" }}>
           <p
+            className="report-teacher-name"
             style={{
               margin: "0",
               fontSize: "18px",
