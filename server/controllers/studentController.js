@@ -259,7 +259,8 @@ exports.getById = async (req, res) => {
   }
 };
 
-// ── Controller: Delete a student record ────────────────────────────────────────
+// ── Controller: Delete an entire student record (roster + all marks) ──────────
+// Used ONLY by the Manage Students module. /api/students/:id
 exports.deleteRecord = async (req, res) => {
   try {
     const { id } = req.params;
@@ -268,6 +269,50 @@ exports.deleteRecord = async (req, res) => {
     const result = await StudentRecord.findByIdAndDelete(mongoId);
     if (!result) return res.status(404).json({ error: 'Record not found' });
     res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+// ── Controller: Clear marks for ONE (term × examType) slot ────────────────────
+// The student stays in the roster; only the marks for that exam are wiped.
+// Used by the Results Manager DELETE button. /api/results/:id
+exports.clearExamSlot = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!id || !id.includes('_')) {
+      return res.status(400).json({
+        error: 'A composite id "<mongoId>_<termKey>_<examType>" is required to clear an exam slot.'
+      });
+    }
+
+    const [mongoId, termKey, examTypeKey] = id.split('_');
+    if (!['term1', 'term2', 'term3'].includes(termKey)) {
+      return res.status(400).json({ error: `Invalid term key "${termKey}".` });
+    }
+    if (!['opener', 'midterm', 'endterm'].includes(examTypeKey)) {
+      return res.status(400).json({ error: `Invalid exam type "${examTypeKey}".` });
+    }
+
+    const record = await StudentRecord.findById(mongoId);
+    if (!record) return res.status(404).json({ error: 'Student record not found.' });
+
+    // Wipe the slot (set to null so flatten() skips it)
+    record[termKey][examTypeKey] = null;
+
+    // Recompute the termly average for the affected term
+    record[termKey].termlyAverage = calculateTermlyAverage(record[termKey]);
+    record[termKey].termlyRubric  = record[termKey].termlyAverage != null
+      ? getRubric(record[termKey].termlyAverage)
+      : '';
+
+    record.markModified(termKey);
+    await record.save();
+
+    res.json({
+      success: true,
+      message: `Cleared ${TERM_DISPLAY_MAP[termKey]} ${examTypeKey} marks for ${record.name}. Student remains in the roster.`
+    });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }

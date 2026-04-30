@@ -120,6 +120,17 @@ The system now has one canonical roster of students per class/year. All exam pag
 - **ResultsManager** (`src/Pages/ResultsManager.js`): the "Add Result" form is removed. It is now an edit-only marks editor; the name field on the edit form is read-only. A banner directs users to Manage Students for adding/removing students.
 - **Navigation**: admin-only "Students" link added to `ExamNavigation`; "Manage Students" button added to the Dashboard.
 
+# Delete Semantics (April 2026)
+
+Two distinct delete operations are now exposed, with no overlap:
+
+- **Delete an exam record only** — `DELETE /api/results/:id` (composite id `<mongoId>_termN_examType`) → `studentController.clearExamSlot`. Wipes the marks for that single (term × examType) slot, recomputes the termly average for that term, and saves. **The student stays in the roster.** This is what the trash-can button in Results Manager does.
+- **Delete a student entirely** — `DELETE /api/students/:id` (raw Mongo id) → `studentController.deleteRecord`. Removes the entire StudentRecord (the roster entry + every term's marks). This is what the "Remove" button in Manage Students does, behind a confirm dialog.
+
+# Dashboard Exam Picker (April 2026)
+
+The three coloured Opener / Midterm / Endterm tiles on `src/Pages/Dashboard.jsx` were replaced with a single **"Exam Type"** button that opens a dropdown menu listing the three exam types. Selecting one navigates to the matching exam page (`/opener`, `/midterm`, `/endterm`) carrying the chosen class/term/year via router state, exactly as before. The dropdown closes on outside click.
+
 # External Dependencies
 
 ## Database Services

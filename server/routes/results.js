@@ -106,9 +106,11 @@ router.put('/:id', async (req, res) => {
 });
 
 // ── DELETE /:id ────────────────────────────────────────────────────────────────
+// Clears marks for ONE exam slot only. The student stays in the roster.
+// To delete a student entirely, use DELETE /api/students/:id (Manage Students).
 router.delete('/:id', async (req, res) => {
   try {
-    return studentCtrl.deleteRecord(req, res);
+    return studentCtrl.clearExamSlot(req, res);
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
