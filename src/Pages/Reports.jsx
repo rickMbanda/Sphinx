@@ -1,4 +1,5 @@
 import React, { useState, useRef, useMemo, useCallback, useEffect } from 'react';
+import { createRoot } from 'react-dom/client';
 import { useReactToPrint } from 'react-to-print';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
@@ -40,6 +41,8 @@ const Reports = () => {
   }, [marklistClass]);
   const [downloadingClass, setDownloadingClass] = useState(false);
   const [downloadingIndividual, setDownloadingIndividual] = useState(false);
+  const [batchDownloading, setBatchDownloading] = useState(false);
+  const [batchProgress, setBatchProgress] = useState({ current: 0, total: 0, name: '' });
 
   const individualRef = useRef();
   const classRef = useRef();
@@ -284,6 +287,127 @@ const Reports = () => {
       setDownloadingIndividual(false);
     }
   }, [selectedStudent, printOrientation]);
+
+  // ── Batch Download (all individual reports for the selected class) ───────
+  // Builds one PDF that contains every student's IndividualReport for the
+  // currently chosen (class, term, examType). Renders each report into an
+  // off-screen container so the live UI is not disrupted.
+  const batchStudents = useMemo(() => {
+    if (selectedClass === 'All Classes') return [];
+    const rows = (Array.isArray(allStudents) ? allStudents : []).filter(s =>
+      s.class === selectedClass &&
+      s.term === individualTerm &&
+      s.examType === individualExamType
+    );
+    return rankStudents(rows);
+  }, [allStudents, selectedClass, individualTerm, individualExamType]);
+
+  const handleBatchDownload = useCallback(async () => {
+    if (selectedClass === 'All Classes') {
+      alert('Please pick a specific class (not "All Classes") before batch downloading.');
+      return;
+    }
+    if (!batchStudents || batchStudents.length === 0) {
+      alert('No students with marks were found for this class / term / exam combination.');
+      return;
+    }
+
+    setBatchDownloading(true);
+    setBatchProgress({ current: 0, total: batchStudents.length, name: '' });
+
+    // Off-screen container for rendering each report without disturbing the
+    // visible page. Positioned far off-screen but still laid out so html2canvas
+    // can capture it.
+    const offscreen = document.createElement('div');
+    offscreen.setAttribute('data-batch-render', 'true');
+    offscreen.style.cssText = [
+      'position: fixed',
+      'left: -10000px',
+      'top: 0',
+      'width: 1100px',
+      'background: #ffffff',
+      'z-index: -1',
+      'pointer-events: none'
+    ].join(';');
+    document.body.appendChild(offscreen);
+    const root = createRoot(offscreen);
+
+    // Hide buttons / nav from any accidental capture (mirrors single-report flow).
+    const hideStyle = document.createElement('style');
+    hideStyle.innerHTML = `
+      [data-batch-render] .no-print { display: none !important; }
+      [data-batch-render] button { display: none !important; }
+      [data-batch-render] nav { display: none !important; }
+      [data-batch-render] .exam-nav { display: none !important; }
+    `;
+    document.head.appendChild(hideStyle);
+
+    const pdf = new jsPDF(printOrientation, 'mm', 'a4');
+    const imgWidth = printOrientation === 'landscape' ? 297 : 210;
+    const pageHeight = printOrientation === 'landscape' ? 210 : 295;
+
+    const renderStudent = (student) => new Promise((resolve) => {
+      root.render(
+        <div className="print-container" style={{ background: '#fff', padding: '1em' }}>
+          <IndividualReport student={student} classData={batchStudents} />
+        </div>
+      );
+      // Allow React to commit, fonts to settle, and Chart.js to draw.
+      // Two animation frames + a timeout handles the chart's animated reveal.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setTimeout(resolve, 650);
+        });
+      });
+    });
+
+    try {
+      for (let i = 0; i < batchStudents.length; i++) {
+        const student = batchStudents[i];
+        setBatchProgress({ current: i + 1, total: batchStudents.length, name: student.name });
+
+        await renderStudent(student);
+
+        const canvas = await html2canvas(offscreen, {
+          scale: 2,
+          useCORS: true,
+          allowTaint: true,
+          backgroundColor: '#ffffff',
+          width: offscreen.scrollWidth,
+          height: offscreen.scrollHeight
+        });
+
+        const imgHeight = (canvas.height * imgWidth) / canvas.width;
+        let heightLeft = imgHeight;
+        let position = 0;
+
+        if (i > 0) pdf.addPage(printOrientation, 'a4');
+        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, position, imgWidth, imgHeight);
+        heightLeft -= pageHeight;
+
+        while (heightLeft >= 0) {
+          position = heightLeft - imgHeight;
+          pdf.addPage(printOrientation, 'a4');
+          pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, position, imgWidth, imgHeight);
+          heightLeft -= pageHeight;
+        }
+      }
+
+      const safeClass = selectedClass.replace(/[^a-z0-9]+/gi, '_');
+      const safeExam = examTypeLabel(individualExamType);
+      const safeTerm = individualTerm.replace(/\s+/g, '_');
+      pdf.save(`Batch_Reports_${safeClass}_${safeTerm}_${safeExam}.pdf`);
+    } catch (error) {
+      console.error('Error generating batch PDF:', error);
+      alert('There was a problem generating the batch PDF. Please try again.');
+    } finally {
+      try { root.unmount(); } catch (_) {}
+      if (hideStyle.parentNode) hideStyle.parentNode.removeChild(hideStyle);
+      if (offscreen.parentNode) offscreen.parentNode.removeChild(offscreen);
+      setBatchDownloading(false);
+      setBatchProgress({ current: 0, total: 0, name: '' });
+    }
+  }, [selectedClass, batchStudents, individualTerm, individualExamType, printOrientation]);
 
   const handleDownloadClass = useCallback(async () => {
     if (!classRef.current || marklistStudents.length === 0) return;
@@ -1038,7 +1162,41 @@ const Reports = () => {
         >
           {downloadingIndividual ? 'Downloading...' : '📥 Download Individual Report (PDF)'}
         </button>
+        <button
+          onClick={handleBatchDownload}
+          title={
+            selectedClass === 'All Classes'
+              ? 'Pick a specific class above to enable batch download'
+              : `Download every student's report in ${selectedClass} as one PDF`
+          }
+          style={{
+            ...styles.button,
+            background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
+            opacity: (batchDownloading || selectedClass === 'All Classes' || batchStudents.length === 0) ? 0.6 : 1,
+            cursor: batchDownloading
+              ? 'wait'
+              : (selectedClass === 'All Classes' || batchStudents.length === 0 ? 'not-allowed' : 'pointer')
+          }}
+          disabled={batchDownloading || selectedClass === 'All Classes' || batchStudents.length === 0}
+        >
+          {batchDownloading
+            ? `Batch downloading… ${batchProgress.current}/${batchProgress.total}${batchProgress.name ? ` (${batchProgress.name})` : ''}`
+            : `📚 Batch Download All Reports${selectedClass !== 'All Classes' ? ` — ${selectedClass} (${batchStudents.length})` : ''}`}
+        </button>
       </div>
+      {batchDownloading && (
+        <div className="no-print" style={{
+          marginTop: '0.8em',
+          padding: '0.7em 1em',
+          background: '#eef2ff',
+          border: '1px solid #c7d2fe',
+          borderRadius: '8px',
+          color: '#3730a3',
+          fontSize: '0.95em'
+        }}>
+          Generating PDF for <strong>{batchProgress.name || '…'}</strong> ({batchProgress.current} of {batchProgress.total}). Please keep this tab open until the file downloads.
+        </div>
+      )}
       </div>
 
       <div>
