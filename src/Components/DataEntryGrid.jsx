@@ -463,15 +463,6 @@ const DataEntryGrid = ({ students, updateStudent, addStudentRow, saveStudent, se
       </div>
 
       <div style={{ display: 'flex', gap: '10px', marginTop: '20px', flexWrap: 'wrap' }}>
-        <button 
-          style={styles.addButton}
-          onClick={addStudentRow}
-          onMouseEnter={(e) => e.target.style.backgroundColor = '#0056b3'}
-          onMouseLeave={(e) => e.target.style.backgroundColor = '#007bff'}
-        >
-          + Add Student
-        </button>
-        
         {existingStudents.length > 0 && students.length === 0 && (
           <button 
             style={{

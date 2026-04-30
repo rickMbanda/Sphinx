@@ -97,9 +97,19 @@ Kept for backward compatibility. All 2,519 historical flat records were migrated
 # Reports Page Behavior (post-fix)
 
 - **Year selector** at the top drives `fetchResults(year)`. Defaults to the current year. Available options are 2024 → currentYear+1, plus any years observed in the data.
-- **Individual Report** → pick Class → pick Student (deduped: one entry per StudentRecord, ~396 in 2026, ~943 in 2025) → pick Term + Exam Type. The picker disables (term, examType) combinations that the student has no record for.
+- **Individual Report** → pick Class → pick Student (deduped: one entry per StudentRecord) → pick Term + Exam Type. The picker disables (term, examType) combinations that the student has no record for.
 - **Class Marklist** → pick Class + Term + Exam Type. Shows one row per student with proper academic ranking, and the "Showing N students" counter reflects the real class size.
 - The flat-row "2519 students" bug is fixed: the backend still returns one flat row per (student × term × examType), but the UI now deduplicates by `studentRecordId` (or `name|class` fallback) wherever a unique-student count is shown.
+
+# Data Reset (April 2026)
+
+- All 2025 records were purged (943 StudentRecord docs + 2088 legacy Result rows deleted).
+- All 2026 records that were not Term 1 Midterm or Term 1 Endterm were purged (363 opener slots cleared, 328 student docs that had only opener data dropped).
+- Current dataset: **68 StudentRecord docs in 2026**, all Term 1 Midterm. Endterm slots are open and can be entered going forward.
+
+# Data Entry Permissions
+
+- The "+ Add Student" button has been removed from the data entry grid (`src/Components/DataEntryGrid.jsx`). Teachers can only enter marks against the existing roster; only the admin should add new students through admin tooling.
 
 # External Dependencies
 
