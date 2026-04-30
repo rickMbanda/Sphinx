@@ -1,5 +1,4 @@
 import React, { useState, useRef, useMemo, useCallback, useEffect } from 'react';
-import { createRoot } from 'react-dom/client';
 import { useReactToPrint } from 'react-to-print';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
@@ -41,8 +40,8 @@ const Reports = () => {
   }, [marklistClass]);
   const [downloadingClass, setDownloadingClass] = useState(false);
   const [downloadingIndividual, setDownloadingIndividual] = useState(false);
-  const [batchDownloading, setBatchDownloading] = useState(false);
-  const [batchProgress, setBatchProgress] = useState({ current: 0, total: 0, name: '' });
+  const [batchPrinting, setBatchPrinting] = useState(false);
+  const [batchPreparing, setBatchPreparing] = useState(false);
 
   const individualRef = useRef();
   const classRef = useRef();
@@ -302,9 +301,9 @@ const Reports = () => {
     return rankStudents(rows);
   }, [allStudents, selectedClass, individualTerm, individualExamType]);
 
-  const handleBatchDownload = useCallback(async () => {
+  const handleBatchPrint = useCallback(async () => {
     if (selectedClass === 'All Classes') {
-      alert('Please pick a specific class (not "All Classes") before batch downloading.');
+      alert('Please pick a specific class (not "All Classes") before batch printing.');
       return;
     }
     if (!batchStudents || batchStudents.length === 0) {
@@ -312,102 +311,98 @@ const Reports = () => {
       return;
     }
 
-    setBatchDownloading(true);
-    setBatchProgress({ current: 0, total: batchStudents.length, name: '' });
+    // Mount the hidden batch container in the live tree so React renders all
+    // reports + Chart.js charts before we hand off to the browser print dialog.
+    setBatchPreparing(true);
+    setBatchPrinting(true);
 
-    // Off-screen container for rendering each report without disturbing the
-    // visible page. Positioned far off-screen but still laid out so html2canvas
-    // can capture it.
-    const offscreen = document.createElement('div');
-    offscreen.setAttribute('data-batch-render', 'true');
-    offscreen.style.cssText = [
-      'position: fixed',
-      'left: -10000px',
-      'top: 0',
-      'width: 1100px',
-      'background: #ffffff',
-      'z-index: -1',
-      'pointer-events: none'
-    ].join(';');
-    document.body.appendChild(offscreen);
-    const root = createRoot(offscreen);
+    // Wait for React to commit + Chart.js to finish drawing every chart.
+    // Wait scales with the number of reports being rendered.
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve))
+    );
+    await new Promise((resolve) =>
+      setTimeout(resolve, 800 + batchStudents.length * 70)
+    );
 
-    // Hide buttons / nav from any accidental capture (mirrors single-report flow).
-    const hideStyle = document.createElement('style');
-    hideStyle.innerHTML = `
-      [data-batch-render] .no-print { display: none !important; }
-      [data-batch-render] button { display: none !important; }
-      [data-batch-render] nav { display: none !important; }
-      [data-batch-render] .exam-nav { display: none !important; }
-    `;
-    document.head.appendChild(hideStyle);
+    // Inject @media print rules that hide the live page and reveal only the
+    // batch container, with a page break between every student's report.
+    const existing = document.querySelectorAll('[data-batch-print-styles]');
+    existing.forEach((s) => s.remove());
 
-    const pdf = new jsPDF(printOrientation, 'mm', 'a4');
-    const imgWidth = printOrientation === 'landscape' ? 297 : 210;
-    const pageHeight = printOrientation === 'landscape' ? 210 : 295;
-
-    const renderStudent = (student) => new Promise((resolve) => {
-      root.render(
-        <div className="print-container" style={{ background: '#fff', padding: '1em' }}>
-          <IndividualReport student={student} classData={batchStudents} />
-        </div>
-      );
-      // Allow React to commit, fonts to settle, and Chart.js to draw.
-      // Two animation frames + a timeout handles the chart's animated reveal.
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          setTimeout(resolve, 650);
-        });
-      });
-    });
-
-    try {
-      for (let i = 0; i < batchStudents.length; i++) {
-        const student = batchStudents[i];
-        setBatchProgress({ current: i + 1, total: batchStudents.length, name: student.name });
-
-        await renderStudent(student);
-
-        const canvas = await html2canvas(offscreen, {
-          scale: 2,
-          useCORS: true,
-          allowTaint: true,
-          backgroundColor: '#ffffff',
-          width: offscreen.scrollWidth,
-          height: offscreen.scrollHeight
-        });
-
-        const imgHeight = (canvas.height * imgWidth) / canvas.width;
-        let heightLeft = imgHeight;
-        let position = 0;
-
-        if (i > 0) pdf.addPage(printOrientation, 'a4');
-        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, position, imgWidth, imgHeight);
-        heightLeft -= pageHeight;
-
-        while (heightLeft >= 0) {
-          position = heightLeft - imgHeight;
-          pdf.addPage(printOrientation, 'a4');
-          pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, position, imgWidth, imgHeight);
-          heightLeft -= pageHeight;
+    const styleSheet = document.createElement('style');
+    styleSheet.setAttribute('data-batch-print-styles', 'true');
+    styleSheet.innerText = `
+      @media print {
+        body * { visibility: hidden !important; }
+        .batch-print-container,
+        .batch-print-container * { visibility: visible !important; }
+        .batch-print-container {
+          position: absolute !important;
+          left: 0 !important;
+          top: 0 !important;
+          width: 100% !important;
+          margin: 0 !important;
+          padding: 0 !important;
+        }
+        .batch-print-page {
+          page-break-after: always;
+          break-after: page;
+        }
+        .batch-print-page:last-child {
+          page-break-after: auto;
+          break-after: auto;
+        }
+        .no-print { display: none !important; }
+        .batch-print-container button { display: none !important; }
+        nav, .exam-nav { display: none !important; }
+        table {
+          page-break-inside: auto !important;
+          width: 100% !important;
+        }
+        tr {
+          page-break-inside: avoid !important;
+          page-break-after: auto !important;
+        }
+        thead { display: table-header-group !important; }
+        tbody { display: table-row-group !important; }
+        img {
+          max-width: 100% !important;
+          height: auto !important;
+          page-break-inside: avoid !important;
+        }
+        .batch-print-container * {
+          -webkit-print-color-adjust: exact !important;
+          color-adjust: exact !important;
+        }
+        @page {
+          size: ${printOrientation === 'landscape' ? 'A4 landscape' : 'A4 portrait'};
+          margin: 0.5in;
         }
       }
+    `;
+    document.head.appendChild(styleSheet);
 
-      const safeClass = selectedClass.replace(/[^a-z0-9]+/gi, '_');
-      const safeExam = examTypeLabel(individualExamType);
-      const safeTerm = individualTerm.replace(/\s+/g, '_');
-      pdf.save(`Batch_Reports_${safeClass}_${safeTerm}_${safeExam}.pdf`);
-    } catch (error) {
-      console.error('Error generating batch PDF:', error);
-      alert('There was a problem generating the batch PDF. Please try again.');
-    } finally {
-      try { root.unmount(); } catch (_) {}
-      if (hideStyle.parentNode) hideStyle.parentNode.removeChild(hideStyle);
-      if (offscreen.parentNode) offscreen.parentNode.removeChild(offscreen);
-      setBatchDownloading(false);
-      setBatchProgress({ current: 0, total: 0, name: '' });
-    }
-  }, [selectedClass, batchStudents, individualTerm, individualExamType, printOrientation]);
+    setBatchPreparing(false);
+
+    const cleanup = () => {
+      if (styleSheet.parentNode) styleSheet.parentNode.removeChild(styleSheet);
+      setBatchPrinting(false);
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+
+    // Hand off to the browser's native print dialog. The user picks the
+    // printer and confirms; afterprint fires on close (whether printed or
+    // cancelled) and we restore the page.
+    window.print();
+
+    // Safety net: if afterprint never fires (rare in some browsers), still
+    // tear everything down so the page isn't left in print mode.
+    setTimeout(() => {
+      if (styleSheet.parentNode) cleanup();
+    }, 120000);
+  }, [selectedClass, batchStudents, printOrientation]);
 
   const handleDownloadClass = useCallback(async () => {
     if (!classRef.current || marklistStudents.length === 0) return;
@@ -1163,28 +1158,30 @@ const Reports = () => {
           {downloadingIndividual ? 'Downloading...' : '📥 Download Individual Report (PDF)'}
         </button>
         <button
-          onClick={handleBatchDownload}
+          onClick={handleBatchPrint}
           title={
             selectedClass === 'All Classes'
-              ? 'Pick a specific class above to enable batch download'
-              : `Download every student's report in ${selectedClass} as one PDF`
+              ? 'Pick a specific class above to enable batch printing'
+              : `Print every student's report in ${selectedClass} in one go`
           }
           style={{
             ...styles.button,
             background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
-            opacity: (batchDownloading || selectedClass === 'All Classes' || batchStudents.length === 0) ? 0.6 : 1,
-            cursor: batchDownloading
+            opacity: (batchPrinting || selectedClass === 'All Classes' || batchStudents.length === 0) ? 0.6 : 1,
+            cursor: batchPrinting
               ? 'wait'
               : (selectedClass === 'All Classes' || batchStudents.length === 0 ? 'not-allowed' : 'pointer')
           }}
-          disabled={batchDownloading || selectedClass === 'All Classes' || batchStudents.length === 0}
+          disabled={batchPrinting || selectedClass === 'All Classes' || batchStudents.length === 0}
         >
-          {batchDownloading
-            ? `Batch printing… ${batchProgress.current}/${batchProgress.total}${batchProgress.name ? ` (${batchProgress.name})` : ''}`
-            : `📚 Batch Print All Reports${selectedClass !== 'All Classes' ? ` — ${selectedClass} (${batchStudents.length})` : ''}`}
+          {batchPreparing
+            ? `Preparing ${batchStudents.length} reports for print…`
+            : batchPrinting
+              ? 'Print dialog open…'
+              : `🖨️ Batch Print All Reports${selectedClass !== 'All Classes' ? ` — ${selectedClass} (${batchStudents.length})` : ''}`}
         </button>
       </div>
-      {batchDownloading && (
+      {batchPrinting && (
         <div className="no-print" style={{
           marginTop: '0.8em',
           padding: '0.7em 1em',
@@ -1194,7 +1191,37 @@ const Reports = () => {
           color: '#3730a3',
           fontSize: '0.95em'
         }}>
-          Generating PDF for <strong>{batchProgress.name || '…'}</strong> ({batchProgress.current} of {batchProgress.total}). Please keep this tab open until the file downloads.
+          {batchPreparing
+            ? <>Rendering <strong>{batchStudents.length}</strong> student reports — this can take a few seconds for big classes…</>
+            : <>Print dialog should now be open. Pick your printer and confirm. Closing the dialog will return you to the page.</>}
+        </div>
+      )}
+
+      {/* Hidden batch container — only mounted while batch printing.
+          @media print rules above hide everything else and reveal this. */}
+      {batchPrinting && (
+        <div
+          className="batch-print-container"
+          style={{
+            position: 'fixed',
+            left: '-10000px',
+            top: 0,
+            width: '1100px',
+            background: '#ffffff',
+            zIndex: -1,
+            pointerEvents: 'none'
+          }}
+          aria-hidden="true"
+        >
+          {batchStudents.map((s, i) => (
+            <div
+              key={s.studentRecordId || `${s.name}-${i}`}
+              className="batch-print-page"
+              style={{ background: '#fff', padding: '1em' }}
+            >
+              <IndividualReport student={s} classData={batchStudents} />
+            </div>
+          ))}
         </div>
       )}
       </div>
