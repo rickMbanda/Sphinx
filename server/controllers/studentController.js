@@ -366,6 +366,110 @@ exports.createRosterStudent = async (req, res) => {
   }
 };
 
+// ── Controller: Bulk-create roster students from a list of names ──────────────
+exports.bulkCreateRosterStudents = async (req, res) => {
+  try {
+    const { names, class: className, academicYear } = req.body;
+
+    if (!Array.isArray(names) || names.length === 0) {
+      return res.status(400).json({ error: 'names must be a non-empty array.' });
+    }
+    if (!className || !academicYear) {
+      return res.status(400).json({ error: 'class and academicYear are required.' });
+    }
+
+    const trimmedClass = className.trim();
+    const yearStr      = academicYear.toString().trim();
+    const classKey     = normalizeKey(trimmedClass);
+
+    // Normalise + dedupe the incoming names against themselves first
+    const seenInBatch = new Map(); // nameKey → original trimmed name
+    const cleaned = [];
+    const duplicatesInPayload = [];
+    const blanks = [];
+
+    names.forEach((raw, idx) => {
+      const trimmed = (raw || '').toString().trim();
+      if (!trimmed) {
+        blanks.push(idx + 1);
+        return;
+      }
+      const nameKey = normalizeStudentName(trimmed);
+      if (!nameKey) {
+        blanks.push(idx + 1);
+        return;
+      }
+      if (seenInBatch.has(nameKey)) {
+        duplicatesInPayload.push(trimmed);
+        return;
+      }
+      seenInBatch.set(nameKey, trimmed);
+      cleaned.push({ name: trimmed, nameKey });
+    });
+
+    if (cleaned.length === 0) {
+      return res.status(400).json({
+        error: 'No valid names to import.',
+        blanks: blanks.length,
+        duplicatesInPayload
+      });
+    }
+
+    // Find which of these already exist in the DB for this class/year
+    const existing = await StudentRecord.find(
+      {
+        classKey,
+        academicYearKey: yearStr,
+        nameKey: { $in: cleaned.map(c => c.nameKey) }
+      },
+      'name nameKey'
+    );
+    const existingKeys = new Set(existing.map(e => e.nameKey));
+    const skippedExisting = cleaned
+      .filter(c => existingKeys.has(c.nameKey))
+      .map(c => c.name);
+
+    const toInsert = cleaned
+      .filter(c => !existingKeys.has(c.nameKey))
+      .map(c => ({
+        name:            c.name,
+        class:           trimmedClass,
+        academicYear:    yearStr,
+        nameKey:         c.nameKey,
+        classKey,
+        academicYearKey: yearStr
+      }));
+
+    let inserted = [];
+    if (toInsert.length > 0) {
+      try {
+        inserted = await StudentRecord.insertMany(toInsert, { ordered: false });
+      } catch (bulkErr) {
+        // Some inserts may have succeeded even if others hit duplicate-key errors
+        if (bulkErr.insertedDocs) {
+          inserted = bulkErr.insertedDocs;
+        } else {
+          throw bulkErr;
+        }
+      }
+    }
+
+    res.status(201).json({
+      success: true,
+      class: trimmedClass,
+      academicYear: yearStr,
+      submitted:        names.length,
+      created:          inserted.length,
+      skippedExisting:  skippedExisting,
+      duplicatesInPayload,
+      blanks:           blanks.length,
+      createdNames:     inserted.map(r => r.name)
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
 // ── Controller: Roster (just name + class + year) for a class ─────────────────
 exports.getRosterByClass = async (req, res) => {
   try {

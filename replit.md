@@ -131,6 +131,17 @@ Two distinct delete operations are now exposed, with no overlap:
 
 The three coloured Opener / Midterm / Endterm tiles on `src/Pages/Dashboard.jsx` were replaced with a single **"Exam Type"** button that opens a dropdown menu listing the three exam types. Selecting one navigates to the matching exam page (`/opener`, `/midterm`, `/endterm`) carrying the chosen class/term/year via router state, exactly as before. The dropdown closes on outside click.
 
+# Manage Students — Search & Bulk Import (April 2026)
+
+`src/Pages/StudentManager.jsx` now includes:
+
+- **Live name search** — a search input above the roster filters by case-insensitive substring. The count badge shows "X of Y shown" while filtering, with a clear-button (✕) inside the input. The search auto-resets when class or academic year changes.
+- **Bulk Import modal** — a "📥 Bulk Import…" button under the add-student form opens a modal where admins can paste names (newline- or comma-separated) or upload a CSV/TXT file. Backed by `POST /api/students/roster/bulk` → `studentController.bulkCreateRosterStudents`, which:
+  - Trims and normalises each name, ignores blank lines, dedupes within the payload (case/space-insensitive via `normalizeStudentName`).
+  - Skips names that already exist on the roster for that class/year (matched on `nameKey`).
+  - Inserts the rest with `insertMany({ ordered: false })` so a single duplicate-key collision can't abort the whole batch.
+  - Returns `{ submitted, created, skippedExisting[], duplicatesInPayload[], blanks, createdNames[] }` so the UI can show a per-name summary.
+
 # External Dependencies
 
 ## Database Services

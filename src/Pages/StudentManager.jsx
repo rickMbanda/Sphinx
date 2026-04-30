@@ -3,7 +3,8 @@ import ExamNavigation from '../Components/ExamNavigation';
 import {
   createRosterStudent,
   fetchRosterByClass,
-  deleteStudentRecord
+  deleteStudentRecord,
+  bulkCreateRosterStudents
 } from '../api/students';
 
 const classes = [
@@ -24,6 +25,10 @@ const StudentManager = () => {
   const [submitting, setSubmitting]       = useState(false);
   const [feedback, setFeedback]           = useState(null);
   const [searchQuery, setSearchQuery]     = useState('');
+  const [bulkOpen, setBulkOpen]           = useState(false);
+  const [bulkText, setBulkText]           = useState('');
+  const [bulkSubmitting, setBulkSubmitting] = useState(false);
+  const [bulkResult, setBulkResult]       = useState(null);
 
   const showFeedback = (type, message) => {
     setFeedback({ type, message });
@@ -87,6 +92,70 @@ const StudentManager = () => {
       await loadRoster();
     } catch (err) {
       showFeedback('error', `Could not delete student: ${err.message}`);
+    }
+  };
+
+  // Parse a CSV / newline / comma-separated chunk of text into a list of names
+  const parseNames = (text) => {
+    if (!text) return [];
+    return text
+      .split(/[\r\n,]+/)              // split on commas and newlines
+      .map((line) => line.replace(/^["']|["']$/g, '').trim())
+      .filter(Boolean);
+  };
+
+  const parsedBulkNames = parseNames(bulkText);
+
+  const openBulkModal = () => {
+    setBulkText('');
+    setBulkResult(null);
+    setBulkOpen(true);
+  };
+
+  const closeBulkModal = () => {
+    if (bulkSubmitting) return;
+    setBulkOpen(false);
+    setBulkText('');
+    setBulkResult(null);
+  };
+
+  const handleBulkFile = async (file) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      setBulkText((prev) => (prev ? `${prev}\n${text}` : text));
+    } catch (err) {
+      showFeedback('error', `Could not read file: ${err.message}`);
+    }
+  };
+
+  const handleBulkSubmit = async () => {
+    if (parsedBulkNames.length === 0) {
+      showFeedback('error', 'Paste or upload at least one student name.');
+      return;
+    }
+    setBulkSubmitting(true);
+    setBulkResult(null);
+    try {
+      const result = await bulkCreateRosterStudents({
+        names: parsedBulkNames,
+        className: selectedClass,
+        academicYear: selectedYear
+      });
+      setBulkResult(result);
+      await loadRoster();
+      if (result.created > 0) {
+        showFeedback(
+          'success',
+          `Imported ${result.created} student${result.created === 1 ? '' : 's'} into ${selectedClass} (${selectedYear}).`
+        );
+      } else {
+        showFeedback('error', 'No new students were added (all were duplicates or blanks).');
+      }
+    } catch (err) {
+      showFeedback('error', `Bulk import failed: ${err.message}`);
+    } finally {
+      setBulkSubmitting(false);
     }
   };
 
@@ -295,6 +364,37 @@ const StudentManager = () => {
               {submitting ? 'Adding…' : '+ Add Student'}
             </button>
           </form>
+
+          <div style={{
+            marginTop: '16px',
+            paddingTop: '16px',
+            borderTop: '1px dashed #e5e7eb',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '8px'
+          }}>
+            <span style={{ color: '#6b7280', fontSize: '0.9rem' }}>
+              Need to add a whole class at once? Paste a list or upload a CSV file.
+            </span>
+            <button
+              type="button"
+              onClick={openBulkModal}
+              style={{
+                padding: '10px 20px',
+                borderRadius: '10px',
+                border: '2px solid #6366f1',
+                background: '#fff',
+                color: '#6366f1',
+                fontWeight: 700,
+                cursor: 'pointer',
+                fontSize: '0.95rem'
+              }}
+            >
+              📥 Bulk Import…
+            </button>
+          </div>
         </div>
 
         <div style={styles.rosterHeader}>
@@ -386,6 +486,182 @@ const StudentManager = () => {
           </table>
         )}
       </div>
+
+      {bulkOpen && (
+        <div
+          onClick={closeBulkModal}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: '20px'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#fff',
+              borderRadius: '16px',
+              width: '100%',
+              maxWidth: '640px',
+              maxHeight: '90vh',
+              overflow: 'auto',
+              padding: '28px',
+              boxShadow: '0 20px 60px rgba(0,0,0,0.3)'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
+              <div>
+                <h2 style={{ margin: 0, color: '#1f2937', fontSize: '1.4rem' }}>
+                  Bulk Import Students
+                </h2>
+                <p style={{ margin: '4px 0 0', color: '#6b7280', fontSize: '0.9rem' }}>
+                  Adding to <strong>{selectedClass}</strong> · <strong>{selectedYear}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeBulkModal}
+                disabled={bulkSubmitting}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  fontSize: '1.5rem',
+                  color: '#6b7280',
+                  cursor: bulkSubmitting ? 'not-allowed' : 'pointer',
+                  lineHeight: 1
+                }}
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
+
+            <p style={{ color: '#374151', fontSize: '0.92rem', margin: '8px 0 12px' }}>
+              Paste one name per line, or separate by commas. You can also upload a CSV/TXT file.
+              Duplicates and blanks are skipped automatically.
+            </p>
+
+            <textarea
+              value={bulkText}
+              onChange={(e) => setBulkText(e.target.value)}
+              disabled={bulkSubmitting}
+              placeholder={'Jane Doe\nJohn Smith\nMary Wanjiku\n…'}
+              rows={10}
+              style={{
+                width: '100%',
+                padding: '12px',
+                borderRadius: '10px',
+                border: '2px solid #e5e7eb',
+                fontSize: '0.95rem',
+                fontFamily: 'inherit',
+                resize: 'vertical',
+                boxSizing: 'border-box'
+              }}
+            />
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '8px', flexWrap: 'wrap', gap: '8px' }}>
+              <label style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                color: '#6366f1',
+                fontWeight: 600,
+                cursor: bulkSubmitting ? 'not-allowed' : 'pointer',
+                fontSize: '0.9rem'
+              }}>
+                📎 Upload CSV/TXT
+                <input
+                  type="file"
+                  accept=".csv,.txt,text/csv,text/plain"
+                  onChange={(e) => {
+                    handleBulkFile(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                  disabled={bulkSubmitting}
+                  style={{ display: 'none' }}
+                />
+              </label>
+              <span style={{ color: '#6b7280', fontSize: '0.9rem' }}>
+                {parsedBulkNames.length} name{parsedBulkNames.length === 1 ? '' : 's'} detected
+              </span>
+            </div>
+
+            {bulkResult && (
+              <div style={{
+                marginTop: '14px',
+                padding: '14px',
+                background: '#f9fafb',
+                borderRadius: '10px',
+                border: '1px solid #e5e7eb',
+                fontSize: '0.9rem',
+                color: '#1f2937'
+              }}>
+                <strong style={{ color: '#059669' }}>✓ Created: {bulkResult.created}</strong>
+                {bulkResult.skippedExisting && bulkResult.skippedExisting.length > 0 && (
+                  <div style={{ marginTop: '6px', color: '#92400e' }}>
+                    Already on roster — skipped ({bulkResult.skippedExisting.length}):{' '}
+                    {bulkResult.skippedExisting.slice(0, 8).join(', ')}
+                    {bulkResult.skippedExisting.length > 8 ? `, +${bulkResult.skippedExisting.length - 8} more` : ''}
+                  </div>
+                )}
+                {bulkResult.duplicatesInPayload && bulkResult.duplicatesInPayload.length > 0 && (
+                  <div style={{ marginTop: '6px', color: '#92400e' }}>
+                    Duplicates inside your list — kept first ({bulkResult.duplicatesInPayload.length}):{' '}
+                    {bulkResult.duplicatesInPayload.slice(0, 8).join(', ')}
+                  </div>
+                )}
+                {bulkResult.blanks > 0 && (
+                  <div style={{ marginTop: '6px', color: '#6b7280' }}>
+                    Blank lines ignored: {bulkResult.blanks}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px' }}>
+              <button
+                type="button"
+                onClick={closeBulkModal}
+                disabled={bulkSubmitting}
+                style={{
+                  padding: '10px 18px',
+                  borderRadius: '10px',
+                  border: '1px solid #d1d5db',
+                  background: '#fff',
+                  color: '#374151',
+                  fontWeight: 600,
+                  cursor: bulkSubmitting ? 'not-allowed' : 'pointer'
+                }}
+              >
+                {bulkResult ? 'Done' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={handleBulkSubmit}
+                disabled={bulkSubmitting || parsedBulkNames.length === 0}
+                style={{
+                  padding: '10px 22px',
+                  borderRadius: '10px',
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
+                  color: '#fff',
+                  fontWeight: 700,
+                  cursor: (bulkSubmitting || parsedBulkNames.length === 0) ? 'not-allowed' : 'pointer',
+                  opacity: (bulkSubmitting || parsedBulkNames.length === 0) ? 0.6 : 1,
+                  boxShadow: '0 4px 12px rgba(99, 102, 241, 0.3)'
+                }}
+              >
+                {bulkSubmitting ? 'Importing…' : `Import ${parsedBulkNames.length || ''}`.trim()}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

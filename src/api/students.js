@@ -113,3 +113,17 @@ export const fetchRosterByClass = async (className, academicYear = null) => {
   if (academicYear) url += `?academicYear=${academicYear}`;
   return handleResponse(await fetch(url, { headers: authHeaders() }));
 };
+
+/**
+ * Roster: bulk-add many students to a class/year in one call.
+ * Payload: { names: string[], class, academicYear }
+ * Returns { created, skippedExisting, duplicatesInPayload, blanks, ... }.
+ */
+export const bulkCreateRosterStudents = async ({ names, className, academicYear }) =>
+  handleResponse(
+    await fetch(`${getBaseUrl()}/roster/bulk`, {
+      method:  'POST',
+      headers: authHeaders(),
+      body:    JSON.stringify({ names, class: className, academicYear })
+    })
+  );
