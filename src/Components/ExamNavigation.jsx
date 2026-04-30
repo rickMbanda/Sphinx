@@ -1,12 +1,39 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import './examNavigationStyles.css';
+
+const EXAM_OPTIONS = [
+  { path: '/opener',  label: 'Opener'  },
+  { path: '/midterm', label: 'Midterm' },
+  { path: '/endterm', label: 'Endterm' }
+];
 
 const ExamNavigation = () => {
   const location = useLocation();
   const { logout, user } = useAuth();
   const isAdmin = user?.role === 'admin';
+
+  const [examMenuOpen, setExamMenuOpen] = useState(false);
+  const examMenuRef = useRef(null);
+
+  // Active when the user is on one of the three exam routes
+  const activeExam = EXAM_OPTIONS.find((o) => o.path === location.pathname);
+
+  // Close the dropdown on route change
+  useEffect(() => { setExamMenuOpen(false); }, [location.pathname]);
+
+  // Close on outside click
+  useEffect(() => {
+    if (!examMenuOpen) return;
+    const handleClick = (e) => {
+      if (examMenuRef.current && !examMenuRef.current.contains(e.target)) {
+        setExamMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClick);
+    return () => document.removeEventListener('mousedown', handleClick);
+  }, [examMenuOpen]);
 
   return (
     <nav className="exam-nav">
@@ -37,21 +64,60 @@ const ExamNavigation = () => {
               </button>
             </Link>
           )}
-          <Link to="/opener" style={{ textDecoration: 'none' }}>
-            <button className={`nav-button ${location.pathname === '/opener' ? 'active' : ''}`}>
-              Opener
+          <div className="exam-type-dropdown" ref={examMenuRef}>
+            <button
+              type="button"
+              className={`exam-type-button ${activeExam ? 'active' : ''} ${examMenuOpen ? 'open' : ''}`}
+              onClick={() => setExamMenuOpen((v) => !v)}
+              aria-haspopup="menu"
+              aria-expanded={examMenuOpen}
+            >
+              <svg
+                className="exam-type-icon"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
+              >
+                <path
+                  d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z"
+                  fill="#fff"
+                  stroke="#fff"
+                  strokeWidth="1.4"
+                  strokeLinejoin="round"
+                />
+                <path d="M14 3v5h5" fill="none" stroke="#c7d2fe" strokeWidth="1.4" strokeLinejoin="round" />
+                <path
+                  d="M16.4 11.1l1.2 1.2-4.4 4.4-1.6.4.4-1.6 4.4-4.4z"
+                  fill="#fb923c"
+                  stroke="#9a3412"
+                  strokeWidth="0.6"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span className="exam-type-label">
+                {activeExam ? activeExam.label : 'Exam Type'}
+              </span>
+              <span className={`exam-type-chevron ${examMenuOpen ? 'open' : ''}`} aria-hidden="true">▼</span>
             </button>
-          </Link>
-          <Link to="/midterm" style={{ textDecoration: 'none' }}>
-            <button className={`nav-button ${location.pathname === '/midterm' ? 'active' : ''}`}>
-              Midterm
-            </button>
-          </Link>
-          <Link to="/endterm" style={{ textDecoration: 'none' }}>
-            <button className={`nav-button ${location.pathname === '/endterm' ? 'active' : ''}`}>
-              Endterm
-            </button>
-          </Link>
+            {examMenuOpen && (
+              <div className="exam-type-menu" role="menu">
+                {EXAM_OPTIONS.map((opt) => (
+                  <Link
+                    key={opt.path}
+                    to={opt.path}
+                    role="menuitem"
+                    className={`exam-type-menu-item ${location.pathname === opt.path ? 'active' : ''}`}
+                    onClick={() => setExamMenuOpen(false)}
+                  >
+                    {opt.label}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
           {isAdmin && (
             <>
               <Link to="/reports" style={{ textDecoration: 'none' }}>
