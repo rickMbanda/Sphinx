@@ -1180,8 +1180,8 @@ const Reports = () => {
           disabled={batchDownloading || selectedClass === 'All Classes' || batchStudents.length === 0}
         >
           {batchDownloading
-            ? `Batch downloading… ${batchProgress.current}/${batchProgress.total}${batchProgress.name ? ` (${batchProgress.name})` : ''}`
-            : `📚 Batch Download All Reports${selectedClass !== 'All Classes' ? ` — ${selectedClass} (${batchStudents.length})` : ''}`}
+            ? `Batch printing… ${batchProgress.current}/${batchProgress.total}${batchProgress.name ? ` (${batchProgress.name})` : ''}`
+            : `📚 Batch Print All Reports${selectedClass !== 'All Classes' ? ` — ${selectedClass} (${batchStudents.length})` : ''}`}
         </button>
       </div>
       {batchDownloading && (
