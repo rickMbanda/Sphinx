@@ -1,9 +1,14 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import ExamNavigation from '../Components/ExamNavigation';
+import { useAuth } from '../contexts/AuthContext';
 
 const Dashboard = () => {
-  const [selectedClass, setSelectedClass] = useState('Playgroup');
+  const { user } = useAuth();
+  const assignedClass = user?.assignedClass || null;
+  const isTeacherWithClass = user?.role === 'teacher' && !!assignedClass;
+
+  const [selectedClass, setSelectedClass] = useState(assignedClass || 'Playgroup');
   const [selectedTerm, setSelectedTerm] = useState('Term 1');
   const [selectedYear, setSelectedYear] = useState('2025');
 
@@ -213,9 +218,13 @@ const Dashboard = () => {
               id="classSelect"
               value={selectedClass}
               onChange={(e) => setSelectedClass(e.target.value)}
-              style={styles.dropdown}
+              style={{
+                ...styles.dropdown,
+                ...(isTeacherWithClass ? { background: '#f1f5f9', cursor: 'not-allowed' } : {})
+              }}
+              disabled={isTeacherWithClass}
             >
-              {classes.map(cls => (
+              {(isTeacherWithClass ? [assignedClass] : classes).map(cls => (
                 <option key={cls} value={cls}>{cls}</option>
               ))}
             </select>
