@@ -45,4 +45,5 @@ app.use('/api/results',  authenticate, resultsRouter);
 // Students routes — new structured upsert endpoints (also protected)
 app.use('/api/students', authenticate, studentsRouter);
 
-app.listen(5000, () => console.log('Server running on port 5000'));
+const PORT = process.env.PORT || 3001;
+app.listen(PORT, '0.0.0.0', () => console.log(`Server running on port ${PORT}`));
