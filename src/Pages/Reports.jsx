@@ -9,12 +9,19 @@ import { fetchResults } from '../api/results';
 import '../Components/examModuleStyles.css';
 
 const Reports = () => {
+  const currentYear = new Date().getFullYear().toString();
   const [allStudents, setAllStudents] = useState([]);
+  const [selectedYear, setSelectedYear] = useState(currentYear);
   const [selectedClass, setSelectedClass] = useState('All Classes');
-  const [selectedExamType, setSelectedExamType] = useState('All Exams');
-  const [selectedTerm, setSelectedTerm] = useState('All Terms');
+  // Per-section term/examType selectors (replaces the old global filters that
+  // caused each student to appear up to 9 times — once per term×examType).
+  const [individualTerm, setIndividualTerm] = useState('Term 1');
+  const [individualExamType, setIndividualExamType] = useState('opener');
   const [marklistClass, setMarklistClass] = useState('All Classes');
+  const [marklistTerm, setMarklistTerm] = useState('Term 1');
+  const [marklistExamType, setMarklistExamType] = useState('opener');
   const [loading, setLoading] = useState(true);
+  // Now stores the unique studentRecordId rather than a flat-row id.
   const [selectedStudentId, setSelectedStudentId] = useState("");
   const [studentSearchTerm, setStudentSearchTerm] = useState("");
   // Set print orientation based on class (landscape for Grade 5-9)
@@ -37,195 +44,190 @@ const Reports = () => {
   const individualRef = useRef();
   const classRef = useRef();
 
-  // Fetch all results on component mount
+  // Fetch results for the selected academic year. The backend returns one
+  // flat row per (student, term, examType) — we dedupe to one entry per
+  // student in the picker below.
   useEffect(() => {
     const loadResults = async () => {
       try {
         setLoading(true);
-        const results = await fetchResults();
-        // Ensure results is always an array
+        const results = await fetchResults(selectedYear);
         setAllStudents(Array.isArray(results) ? results : []);
       } catch (error) {
         console.error('Error fetching results:', error);
-        setAllStudents([]); // Set empty array on error
+        setAllStudents([]);
       } finally {
         setLoading(false);
       }
     };
     loadResults();
-  }, []);
+  }, [selectedYear]);
 
-  // Filter students based on selected class and exam type for individual reports
-  const filteredStudents = useMemo(() => {
-    // Ensure allStudents is an array before filtering
-    let filtered = Array.isArray(allStudents) ? allStudents : [];
-
-    if (selectedClass !== 'All Classes') {
-      filtered = filtered.filter(student => student.class === selectedClass);
-    }
-
-    if (selectedExamType !== 'All Exams') {
-      filtered = filtered.filter(student => student.examType === selectedExamType);
-    }
-
-    if (selectedTerm !== 'All Terms') {
-      filtered = filtered.filter(student => student.term === selectedTerm);
-    }
-
-    // Separate students by exam status for proper ranking
-    const studentsWhoSat = filtered.filter(s => 
-      (s.examStatus === 'sat' || !s.examStatus) && // Include sat and backward compatibility
+  // ── Helpers ──────────────────────────────────────────────────────────────
+  // Apply academic ranking (positions) to a flat list of one-row-per-student
+  // exam records. Mutates input copies and returns a new ordered array.
+  const rankStudents = (rows) => {
+    const studentsWhoSat = rows.filter(s =>
+      (s.examStatus === 'sat' || !s.examStatus) &&
       typeof s.mean === 'number' && !isNaN(s.mean)
     );
-    const absentStudents = filtered.filter(s => s.examStatus === 'absent');
-    const incompleteStudents = filtered.filter(s => s.examStatus === 'incomplete');
-    const studentsWithoutMean = filtered.filter(s => 
-      !(typeof s.mean === 'number' && !isNaN(s.mean)) && 
-      (!s.examStatus || s.examStatus === 'sat') // Only sat students without mean
+    const absentStudents = rows.filter(s => s.examStatus === 'absent');
+    const incompleteStudents = rows.filter(s => s.examStatus === 'incomplete');
+    const studentsWithoutMean = rows.filter(s =>
+      !(typeof s.mean === 'number' && !isNaN(s.mean)) &&
+      (!s.examStatus || s.examStatus === 'sat')
     );
 
-    // Sort students who sat by mean score in descending order and add proper academic ranking
     studentsWhoSat.sort((a, b) => b.mean - a.mean);
-    
-    // Assign positions using proper academic ranking with tie handling (only for students who sat)
-    // Robust approach that handles floating-point precision issues
     let position = 1;
     for (let i = 0; i < studentsWhoSat.length; i++) {
       if (i === 0) {
-        // First student always gets position 1
         position = 1;
       } else {
-        // Compare both mean and total for robust tie detection
         const currentMean = Math.round(studentsWhoSat[i].mean * 100) / 100;
-        const previousMean = Math.round(studentsWhoSat[i-1].mean * 100) / 100;
+        const previousMean = Math.round(studentsWhoSat[i - 1].mean * 100) / 100;
         const currentTotal = studentsWhoSat[i].total || 0;
-        const previousTotal = studentsWhoSat[i-1].total || 0;
-        
-        // If either mean OR total is different, it's not a tie
+        const previousTotal = studentsWhoSat[i - 1].total || 0;
         if (currentMean !== previousMean || currentTotal !== previousTotal) {
-          position = i + 1; // Update position to account for ties above
+          position = i + 1;
         }
-        // If both mean AND total are the same, keep same position (tie)
       }
-      // Assign the current position (same for tied students)
       studentsWhoSat[i].position = position;
     }
-
-    // Absent and incomplete students get no ranking position
-    absentStudents.forEach(student => {
-      student.position = 'ABS';
-    });
-    incompleteStudents.forEach(student => {
-      student.position = 'N/A';
-    });
-    studentsWithoutMean.forEach(student => {
-      student.position = '-';
-    });
+    absentStudents.forEach(s => { s.position = 'ABS'; });
+    incompleteStudents.forEach(s => { s.position = 'N/A'; });
+    studentsWithoutMean.forEach(s => { s.position = '-'; });
 
     return [...studentsWhoSat, ...absentStudents, ...incompleteStudents, ...studentsWithoutMean];
-  }, [allStudents, selectedClass, selectedExamType, selectedTerm]);
+  };
 
-    // Filter students based on search term
-    const searchFilteredStudents = useMemo(() => {
-      if (!studentSearchTerm.trim()) return filteredStudents;
-      return filteredStudents.filter(student => 
-        student.name?.toLowerCase().includes(studentSearchTerm.toLowerCase())
-      );
-    }, [filteredStudents, studentSearchTerm]);
+  // Stable identity for a student across the term×examType cross-product.
+  const studentKey = (s) => s.studentRecordId || `${(s.name || '').toLowerCase()}|${(s.class || '').toLowerCase()}`;
 
-    const selectedStudent = useMemo(() => {
-      // More robust student finding using multiple ID formats
-      return filteredStudents.find(s => {
-        const studentId = s._id || s.id;
-        return studentId && studentId.toString() === selectedStudentId.toString();
-      });
-    }, [filteredStudents, selectedStudentId]);
+  // ── Individual Report data ───────────────────────────────────────────────
+  // Step 1: filter by class only (Year is already applied at the fetch level).
+  // Step 2: dedupe to one entry per unique student so the picker shows ~392
+  // students rather than the cross-product of term×examType rows.
+  const uniqueStudents = useMemo(() => {
+    const rows = Array.isArray(allStudents) ? allStudents : [];
+    const filtered = selectedClass === 'All Classes'
+      ? rows
+      : rows.filter(s => s.class === selectedClass);
 
-  // Filter students for marklist based on marklist class selection
+    const byKey = new Map();
+    filtered.forEach(row => {
+      const key = studentKey(row);
+      if (!byKey.has(key)) {
+        byKey.set(key, {
+          key,
+          studentRecordId: row.studentRecordId,
+          name: row.name,
+          class: row.class,
+          academicYear: row.academicYear
+        });
+      }
+    });
+    return Array.from(byKey.values()).sort((a, b) =>
+      (a.name || '').localeCompare(b.name || '')
+    );
+  }, [allStudents, selectedClass]);
+
+  // Apply name search to the deduped student list.
+  const searchFilteredStudents = useMemo(() => {
+    if (!studentSearchTerm.trim()) return uniqueStudents;
+    const q = studentSearchTerm.toLowerCase();
+    return uniqueStudents.filter(s => s.name?.toLowerCase().includes(q));
+  }, [uniqueStudents, studentSearchTerm]);
+
+  // All exam records belonging to the picked student, this year.
+  const selectedStudentRecords = useMemo(() => {
+    if (!selectedStudentId) return [];
+    return (Array.isArray(allStudents) ? allStudents : [])
+      .filter(s => studentKey(s) === selectedStudentId);
+  }, [allStudents, selectedStudentId]);
+
+  // What term/examType combos exist for this student so we can offer
+  // navigation between Opener / Midterm / Endterm of any term they sat.
+  const availableTermsForStudent = useMemo(() => {
+    const terms = [...new Set(selectedStudentRecords.map(r => r.term).filter(Boolean))];
+    return terms.sort();
+  }, [selectedStudentRecords]);
+
+  const availableExamTypesForStudent = useMemo(() => {
+    const types = [...new Set(
+      selectedStudentRecords
+        .filter(r => !individualTerm || r.term === individualTerm)
+        .map(r => r.examType)
+        .filter(Boolean)
+    )];
+    const order = ['opener', 'midterm', 'endterm'];
+    return types.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  }, [selectedStudentRecords, individualTerm]);
+
+  // Class data for the same (class, term, examType) — used for ranking the
+  // selected student and computing class averages on the IndividualReport.
+  const individualClassData = useMemo(() => {
+    if (!selectedStudentId) return [];
+    const target = selectedStudentRecords.find(
+      r => r.term === individualTerm && r.examType === individualExamType
+    );
+    const cls = target?.class;
+    if (!cls) return [];
+    const rows = (Array.isArray(allStudents) ? allStudents : []).filter(s =>
+      s.class === cls && s.term === individualTerm && s.examType === individualExamType
+    );
+    return rankStudents(rows);
+  }, [allStudents, selectedStudentId, selectedStudentRecords, individualTerm, individualExamType]);
+
+  // The actual flat row to render in <IndividualReport> (with .position from ranking).
+  const selectedStudent = useMemo(() => {
+    if (!selectedStudentId) return null;
+    return individualClassData.find(s => studentKey(s) === selectedStudentId) || null;
+  }, [individualClassData, selectedStudentId]);
+
+  // Keep the picker's term/examType valid when student or available combos change.
+  useEffect(() => {
+    if (availableTermsForStudent.length > 0 && !availableTermsForStudent.includes(individualTerm)) {
+      setIndividualTerm(availableTermsForStudent[0]);
+    }
+  }, [availableTermsForStudent, individualTerm]);
+  useEffect(() => {
+    if (availableExamTypesForStudent.length > 0 && !availableExamTypesForStudent.includes(individualExamType)) {
+      setIndividualExamType(availableExamTypesForStudent[0]);
+    }
+  }, [availableExamTypesForStudent, individualExamType]);
+
+  // ── Class Marklist data ──────────────────────────────────────────────────
+  // Filtered to a single (class, term, examType, year) so each student appears
+  // exactly once and the count matches the real class size.
   const marklistStudents = useMemo(() => {
-    // Ensure allStudents is an array before filtering
     let filtered = Array.isArray(allStudents) ? allStudents : [];
-
     if (marklistClass !== 'All Classes') {
-      filtered = filtered.filter(student => student.class === marklistClass);
+      filtered = filtered.filter(s => s.class === marklistClass);
     }
-
-    if (selectedExamType !== 'All Exams') {
-      filtered = filtered.filter(student => student.examType === selectedExamType);
-    }
-
-    if (selectedTerm !== 'All Terms') {
-      filtered = filtered.filter(student => student.term === selectedTerm);
-    }
-
-    // Separate students by exam status for proper ranking
-    const studentsWhoSat = filtered.filter(s => 
-      (s.examStatus === 'sat' || !s.examStatus) && // Include sat and backward compatibility
-      typeof s.mean === 'number' && !isNaN(s.mean)
+    filtered = filtered.filter(s =>
+      s.term === marklistTerm && s.examType === marklistExamType
     );
-    const absentStudents = filtered.filter(s => s.examStatus === 'absent');
-    const incompleteStudents = filtered.filter(s => s.examStatus === 'incomplete');
-    const studentsWithoutMean = filtered.filter(s => 
-      !(typeof s.mean === 'number' && !isNaN(s.mean)) && 
-      (!s.examStatus || s.examStatus === 'sat') // Only sat students without mean
-    );
+    return rankStudents(filtered);
+  }, [allStudents, marklistClass, marklistTerm, marklistExamType]);
 
-    // Sort students who sat by mean score in descending order and add proper academic ranking
-    studentsWhoSat.sort((a, b) => b.mean - a.mean);
-    
-    // Assign positions using proper academic ranking with tie handling (only for students who sat)
-    // Robust approach that handles floating-point precision issues
-    let position = 1;
-    for (let i = 0; i < studentsWhoSat.length; i++) {
-      if (i === 0) {
-        // First student always gets position 1
-        position = 1;
-      } else {
-        // Compare both mean and total for robust tie detection
-        const currentMean = Math.round(studentsWhoSat[i].mean * 100) / 100;
-        const previousMean = Math.round(studentsWhoSat[i-1].mean * 100) / 100;
-        const currentTotal = studentsWhoSat[i].total || 0;
-        const previousTotal = studentsWhoSat[i-1].total || 0;
-        
-        // If either mean OR total is different, it's not a tie
-        if (currentMean !== previousMean || currentTotal !== previousTotal) {
-          position = i + 1; // Update position to account for ties above
-        }
-        // If both mean AND total are the same, keep same position (tie)
-      }
-      // Assign the current position (same for tied students)
-      studentsWhoSat[i].position = position;
-    }
+  // ── Filter option lists ──────────────────────────────────────────────────
+  const availableYears = useMemo(() => {
+    const cy = parseInt(currentYear, 10);
+    const years = new Set();
+    for (let y = cy - 2; y <= cy + 1; y++) years.add(y.toString());
+    allStudents.forEach(s => s.academicYear && years.add(s.academicYear.toString()));
+    return Array.from(years).sort().reverse();
+  }, [allStudents, currentYear]);
 
-    // Absent and incomplete students get no ranking position
-    absentStudents.forEach(student => {
-      student.position = 'ABS';
-    });
-    incompleteStudents.forEach(student => {
-      student.position = 'N/A';
-    });
-    studentsWithoutMean.forEach(student => {
-      student.position = '-';
-    });
-
-    return [...studentsWhoSat, ...absentStudents, ...incompleteStudents, ...studentsWithoutMean];
-  }, [allStudents, marklistClass, selectedExamType, selectedTerm]);
-
-  // Get unique classes and exam types for filters
   const availableClasses = useMemo(() => {
     const classes = [...new Set(allStudents.map(s => s.class).filter(Boolean))];
-    return ['All Classes', ...classes];
+    return ['All Classes', ...classes.sort()];
   }, [allStudents]);
 
-  const availableExamTypes = useMemo(() => {
-    const examTypes = [...new Set(allStudents.map(s => s.examType).filter(Boolean))];
-    return ['All Exams', ...examTypes];
-  }, [allStudents]);
-
-  const availableTerms = useMemo(() => {
-    const terms = [...new Set(allStudents.map(s => s.term).filter(Boolean))];
-    return ['All Terms', ...terms.sort()];
-  }, [allStudents]);
+  const ALL_TERMS = ['Term 1', 'Term 2', 'Term 3'];
+  const ALL_EXAM_TYPES = ['opener', 'midterm', 'endterm'];
+  const examTypeLabel = (t) => t === 'opener' ? 'Opener' : t === 'midterm' ? 'Midterm' : t === 'endterm' ? 'Endterm' : t;
 
 
   // Download handlers
@@ -791,45 +793,29 @@ const Reports = () => {
           <p style={modernStyles.subtitle}>Generate and print comprehensive student reports</p>
         </div>
 
-        {/* Global Filter Controls */}
+        {/* Global Filter Controls — Academic Year drives data fetch.
+            Term & Exam Type now live inside each section. */}
         <div className="no-print" style={modernStyles.filtersContainer}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '1.5em', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center' }}>
-              <label htmlFor="examFilter" style={modernStyles.label}>
-                Filter by Exam:
+              <label htmlFor="yearFilter" style={modernStyles.label}>
+                Academic Year:
               </label>
               <select
-                id="examFilter"
-                value={selectedExamType}
-                onChange={(e) => setSelectedExamType(e.target.value)}
+                id="yearFilter"
+                value={selectedYear}
+                onChange={(e) => setSelectedYear(e.target.value)}
                 style={modernStyles.select}
               >
-                {availableExamTypes.map(examType => (
-                  <option key={examType} value={examType}>
-                    {examType === 'opener' ? 'Opener' : 
-                     examType === 'midterm' ? 'Midterm' : 
-                     examType === 'endterm' ? 'Endterm' : examType}
-                  </option>
+                {availableYears.map(year => (
+                  <option key={year} value={year}>{year}</option>
                 ))}
               </select>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center' }}>
-              <label htmlFor="termFilter" style={modernStyles.label}>
-                Filter by Term:
-              </label>
-              <select
-                id="termFilter"
-                value={selectedTerm}
-                onChange={(e) => setSelectedTerm(e.target.value)}
-                style={modernStyles.select}
-              >
-                {availableTerms.map(term => (
-                  <option key={term} value={term}>
-                    {term}
-                  </option>
-                ))}
-              </select>
+            <div style={{ marginLeft: 'auto', fontWeight: 'bold', color: '#374151' }}>
+              {uniqueStudents.length} student{uniqueStudents.length !== 1 ? 's' : ''} in {selectedYear}
+              {selectedClass !== 'All Classes' ? ` · ${selectedClass}` : ''}
             </div>
           </div>
         </div>
@@ -846,7 +832,10 @@ const Reports = () => {
             <select
               id="individualClassFilter"
               value={selectedClass}
-              onChange={(e) => setSelectedClass(e.target.value)}
+              onChange={(e) => {
+                setSelectedClass(e.target.value);
+                setSelectedStudentId('');
+              }}
               style={{ padding: '0.5em', borderRadius: '4px', border: '1px solid #ccc' }}
             >
               {availableClasses.map(className => (
@@ -858,7 +847,7 @@ const Reports = () => {
           </div>
 
           <div style={{ marginLeft: 'auto', fontWeight: 'bold' }}>
-            Showing {filteredStudents.length} student{filteredStudents.length !== 1 ? 's' : ''}
+            Showing {searchFilteredStudents.length} student{searchFilteredStudents.length !== 1 ? 's' : ''}
           </div>
         </div>
 
@@ -871,19 +860,15 @@ const Reports = () => {
               id="studentSelect"
               value={selectedStudentId}
               onChange={(e) => setSelectedStudentId(e.target.value)}
-              style={{ padding: '0.5em', borderRadius: '4px', border: '1px solid #ccc', minWidth: '200px' }}
+              style={{ padding: '0.5em', borderRadius: '4px', border: '1px solid #ccc', minWidth: '240px' }}
             >
               <option value="">Select a student...</option>
-              {searchFilteredStudents.filter(Boolean).map(student => {
-                const studentId = student._id || student.id;
-                return (
-                  <option key={studentId} value={studentId}>
-                    {student.name || `Student ${studentId}`} 
-                    {student.class && ` (${student.class})`}
-                    {student.examType && ` - ${student.examType}`}
-                  </option>
-                );
-              })}
+              {searchFilteredStudents.map(student => (
+                <option key={student.key} value={student.key}>
+                  {student.name || 'Unnamed Student'}
+                  {student.class && ` (${student.class})`}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -898,14 +883,13 @@ const Reports = () => {
               onChange={(e) => setStudentSearchTerm(e.target.value)}
               onKeyPress={(e) => {
                 if (e.key === 'Enter' && searchFilteredStudents.length > 0) {
-                  const firstStudent = searchFilteredStudents[0];
-                  setSelectedStudentId(firstStudent._id || firstStudent.id);
+                  setSelectedStudentId(searchFilteredStudents[0].key);
                 }
               }}
               placeholder="Search by name..."
-              style={{ 
-                padding: '0.5em', 
-                borderRadius: '4px', 
+              style={{
+                padding: '0.5em',
+                borderRadius: '4px',
                 border: '1px solid #ccc',
                 minWidth: '200px'
               }}
@@ -913,8 +897,7 @@ const Reports = () => {
             <button
               onClick={() => {
                 if (searchFilteredStudents.length > 0) {
-                  const firstStudent = searchFilteredStudents[0];
-                  setSelectedStudentId(firstStudent._id || firstStudent.id);
+                  setSelectedStudentId(searchFilteredStudents[0].key);
                 }
               }}
               disabled={searchFilteredStudents.length === 0}
@@ -934,9 +917,51 @@ const Reports = () => {
             </button>
           </div>
         </div>
+
+        {/* Per-student exam navigation: pick term + opener/midterm/endterm */}
+        {selectedStudentId && (
+          <div className="no-print" style={{ display: 'flex', gap: '1em', alignItems: 'center', marginBottom: '1em', flexWrap: 'wrap', padding: '0.75em 1em', background: '#f1f5f9', borderRadius: '8px', border: '1px solid #cbd5e1' }}>
+            <div>
+              <label htmlFor="individualTermSelect" style={{ marginRight: '0.5em', fontWeight: 600 }}>Term:</label>
+              <select
+                id="individualTermSelect"
+                value={individualTerm}
+                onChange={(e) => setIndividualTerm(e.target.value)}
+                style={{ padding: '0.5em', borderRadius: '4px', border: '1px solid #ccc' }}
+              >
+                {ALL_TERMS.map(t => (
+                  <option key={t} value={t} disabled={!availableTermsForStudent.includes(t)}>
+                    {t}{!availableTermsForStudent.includes(t) ? ' (no record)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="individualExamSelect" style={{ marginRight: '0.5em', fontWeight: 600 }}>Exam:</label>
+              <select
+                id="individualExamSelect"
+                value={individualExamType}
+                onChange={(e) => setIndividualExamType(e.target.value)}
+                style={{ padding: '0.5em', borderRadius: '4px', border: '1px solid #ccc' }}
+              >
+                {ALL_EXAM_TYPES.map(t => (
+                  <option key={t} value={t} disabled={!availableExamTypesForStudent.includes(t)}>
+                    {examTypeLabel(t)}{!availableExamTypesForStudent.includes(t) ? ' (no record)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {!selectedStudent && (
+              <span style={{ color: '#b91c1c', fontWeight: 600 }}>
+                No record for {individualTerm} – {examTypeLabel(individualExamType)} ({selectedYear}).
+              </span>
+            )}
+          </div>
+        )}
+
         {selectedStudent && (
           <div ref={individualRef} style={styles.report} className="print-container">
-            <IndividualReport student={selectedStudent} classData={filteredStudents} />
+            <IndividualReport student={selectedStudent} classData={individualClassData} />
           </div>
         )}
         {/* Print Options */}
@@ -1039,15 +1064,42 @@ const Reports = () => {
             </select>
           </div>
 
+          <div>
+            <label htmlFor="marklistTermFilter" style={{ marginRight: '0.5em' }}>Term:</label>
+            <select
+              id="marklistTermFilter"
+              value={marklistTerm}
+              onChange={(e) => setMarklistTerm(e.target.value)}
+              style={{ padding: '0.5em', borderRadius: '4px', border: '1px solid #ccc' }}
+            >
+              {ALL_TERMS.map(t => (<option key={t} value={t}>{t}</option>))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="marklistExamFilter" style={{ marginRight: '0.5em' }}>Exam:</label>
+            <select
+              id="marklistExamFilter"
+              value={marklistExamType}
+              onChange={(e) => setMarklistExamType(e.target.value)}
+              style={{ padding: '0.5em', borderRadius: '4px', border: '1px solid #ccc' }}
+            >
+              {ALL_EXAM_TYPES.map(t => (<option key={t} value={t}>{examTypeLabel(t)}</option>))}
+            </select>
+          </div>
+
           <div style={{ marginLeft: 'auto', fontWeight: 'bold' }}>
             Showing {marklistStudents.length} student{marklistStudents.length !== 1 ? 's' : ''}
           </div>
         </div>
 
         <div ref={classRef} style={styles.report} className="print-container">
-          <ClassMarklist 
-            students={marklistStudents.filter(Boolean)} 
+          <ClassMarklist
+            students={marklistStudents.filter(Boolean)}
             selectedClass={marklistClass !== 'All Classes' ? marklistClass : null}
+            selectedTerm={marklistTerm}
+            selectedExamType={marklistExamType}
+            selectedAcademicYear={selectedYear}
           />
         </div>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>

@@ -88,8 +88,18 @@ Kept for backward compatibility. All 2,519 historical flat records were migrated
 | src/Pages/OpenerExam.jsx | Loads existing opener marks on mount, saves via upsert |
 | src/Pages/MidtermExam.jsx | Loads existing midterm marks on mount, saves via upsert |
 | src/Pages/EndTermExam.jsx | Loads existing endterm marks on mount, saves via upsert |
+| src/Pages/Reports.jsx | Reports area: academic-year filter drives the data fetch; student picker is deduped to one entry per StudentRecord; per-section Term + Exam Type pickers let users navigate any (term × opener/midterm/endterm) combo for the chosen student or class. Class Marklist requires a single (class, term, examType) selection so the count matches the real class size. |
+| src/Components/IndividualReport.jsx | Renders an individual report; subtitle now includes the academic year. |
+| src/Components/ClassMarklist.jsx | Renders a class marklist; accepts a `selectedAcademicYear` prop and shows it in the subtitle. |
 | src/Utils/subjectsByClass.js | Subject lists per grade |
 | src/contexts/AuthContext.js | JWT session management |
+
+# Reports Page Behavior (post-fix)
+
+- **Year selector** at the top drives `fetchResults(year)`. Defaults to the current year. Available options are 2024 → currentYear+1, plus any years observed in the data.
+- **Individual Report** → pick Class → pick Student (deduped: one entry per StudentRecord, ~396 in 2026, ~943 in 2025) → pick Term + Exam Type. The picker disables (term, examType) combinations that the student has no record for.
+- **Class Marklist** → pick Class + Term + Exam Type. Shows one row per student with proper academic ranking, and the "Showing N students" counter reflects the real class size.
+- The flat-row "2519 students" bug is fixed: the backend still returns one flat row per (student × term × examType), but the UI now deduplicates by `studentRecordId` (or `name|class` fallback) wherever a unique-student count is shown.
 
 # External Dependencies
 

@@ -5,7 +5,7 @@ import { getSubjectsByClass, getSubjectDisplayName } from '../Utils/subjectsByCl
 // Add print styles for ClassMarklist
 // Print styles will be injected dynamically from the parent component
 
-const ClassMarklist = ({ students, selectedClass, selectedTerm, selectedExamType }) => {
+const ClassMarklist = ({ students, selectedClass, selectedTerm, selectedExamType, selectedAcademicYear }) => {
   // Get subjects based on the selected class or first student's class
   const currentClass = selectedClass || (students.length > 0 ? students[0].class : 'Grade 1');
   const subjects = getSubjectsByClass(currentClass);
@@ -95,6 +95,7 @@ const ClassMarklist = ({ students, selectedClass, selectedTerm, selectedExamType
   const displayExamType = examType === 'opener' ? 'Opener' : 
                          examType === 'midterm' ? 'Midterm' : 
                          examType === 'endterm' ? 'Endterm' : examType;
+  const displayYear = selectedAcademicYear || (students.length > 0 ? students[0].academicYear : '');
 
   const styles = {
     container: {
@@ -334,7 +335,10 @@ const ClassMarklist = ({ students, selectedClass, selectedTerm, selectedExamType
       {/* Report Title Section */}
       <div style={styles.titleSection}>
         <h2 style={styles.reportTitle}>CLASS MARKLIST</h2>
-        <p style={styles.subtitle}>{displayTerm} - {displayExamType} Examination</p>
+        <p style={styles.subtitle}>
+          {displayTerm} - {displayExamType} Examination
+          {displayYear ? ` · Academic Year ${displayYear}` : ''}
+        </p>
         {selectedClass && <p style={styles.subtitle}>Class: {selectedClass}</p>}
       </div>
 
@@ -655,6 +659,7 @@ ClassMarklist.propTypes = {
   selectedClass: PropTypes.string,
   selectedTerm: PropTypes.string,
   selectedExamType: PropTypes.string,
+  selectedAcademicYear: PropTypes.string,
 };
 
 

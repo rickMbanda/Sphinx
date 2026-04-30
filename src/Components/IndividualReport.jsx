@@ -546,6 +546,7 @@ const IndividualReport = ({ student, classData, historicalData = [] }) => {
         <h2 style={styles.reportTitle}>INDIVIDUAL ACADEMIC REPORT</h2>
         <p style={styles.subtitle}>
           {student.term} - {displayExamType} Examination
+          {student.academicYear ? ` · Academic Year ${student.academicYear}` : ''}
         </p>
       </div>
 
