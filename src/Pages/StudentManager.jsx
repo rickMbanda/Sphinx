@@ -4,7 +4,8 @@ import {
   createRosterStudent,
   fetchRosterByClass,
   deleteStudentRecord,
-  bulkCreateRosterStudents
+  bulkCreateRosterStudents,
+  promoteRoster
 } from '../api/students';
 
 const classes = [
@@ -29,6 +30,15 @@ const StudentManager = () => {
   const [bulkText, setBulkText]           = useState('');
   const [bulkSubmitting, setBulkSubmitting] = useState(false);
   const [bulkResult, setBulkResult]       = useState(null);
+
+  // Promotion modal state
+  const [promoteOpen, setPromoteOpen]               = useState(false);
+  const [promoteToClass, setPromoteToClass]         = useState('');
+  const [promoteToYear, setPromoteToYear]           = useState('');
+  const [promoteTargetRoster, setPromoteTargetRoster] = useState([]);
+  const [promoteTargetLoading, setPromoteTargetLoading] = useState(false);
+  const [promoteSubmitting, setPromoteSubmitting]   = useState(false);
+  const [promoteResult, setPromoteResult]           = useState(null);
 
   const showFeedback = (type, message) => {
     setFeedback({ type, message });
@@ -126,6 +136,80 @@ const StudentManager = () => {
       setBulkText((prev) => (prev ? `${prev}\n${text}` : text));
     } catch (err) {
       showFeedback('error', `Could not read file: ${err.message}`);
+    }
+  };
+
+  // ── Promotion helpers ──────────────────────────────────────────────────────
+  const openPromoteModal = () => {
+    if (roster.length === 0) {
+      showFeedback('error', `Cannot promote — ${selectedClass} (${selectedYear}) is empty.`);
+      return;
+    }
+    const idx = classes.indexOf(selectedClass);
+    const nextClass = idx >= 0 && idx < classes.length - 1 ? classes[idx + 1] : selectedClass;
+    const nextYear  = (parseInt(selectedYear, 10) + 1).toString();
+    setPromoteToClass(nextClass);
+    setPromoteToYear(nextYear);
+    setPromoteResult(null);
+    setPromoteOpen(true);
+  };
+
+  const closePromoteModal = () => {
+    if (promoteSubmitting) return;
+    setPromoteOpen(false);
+    setPromoteResult(null);
+  };
+
+  // Re-fetch the destination roster whenever the target changes, so we can
+  // preview how many of the source students are already enrolled there.
+  useEffect(() => {
+    if (!promoteOpen || !promoteToClass || !promoteToYear) return;
+    let cancelled = false;
+    setPromoteTargetLoading(true);
+    fetchRosterByClass(promoteToClass, promoteToYear)
+      .then((list) => { if (!cancelled) setPromoteTargetRoster(list); })
+      .catch(() => { if (!cancelled) setPromoteTargetRoster([]); })
+      .finally(() => { if (!cancelled) setPromoteTargetLoading(false); });
+    return () => { cancelled = true; };
+  }, [promoteOpen, promoteToClass, promoteToYear]);
+
+  const normalizeNameForCompare = (n) =>
+    (n || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+  const targetNameKeys = new Set(
+    promoteTargetRoster.map((s) => normalizeNameForCompare(s.name))
+  );
+  const alreadyInTarget = roster.filter((s) => targetNameKeys.has(normalizeNameForCompare(s.name)));
+  const willPromote     = roster.filter((s) => !targetNameKeys.has(normalizeNameForCompare(s.name)));
+  const promoteIsNoOp   = promoteToClass === selectedClass && promoteToYear === selectedYear;
+
+  const handlePromoteSubmit = async () => {
+    if (promoteIsNoOp) {
+      showFeedback('error', 'Pick a different target class or year.');
+      return;
+    }
+    setPromoteSubmitting(true);
+    setPromoteResult(null);
+    try {
+      const result = await promoteRoster({
+        fromClass: selectedClass,
+        fromYear:  selectedYear,
+        toClass:   promoteToClass,
+        toYear:    promoteToYear
+      });
+      setPromoteResult(result);
+      if (result.promoted > 0) {
+        showFeedback(
+          'success',
+          `Promoted ${result.promoted} student${result.promoted === 1 ? '' : 's'} to ${promoteToClass} (${promoteToYear}).`
+        );
+      } else {
+        showFeedback('error', 'No students promoted (everyone is already on the target roster).');
+      }
+    } catch (err) {
+      showFeedback('error', `Promotion failed: ${err.message}`);
+    } finally {
+      setPromoteSubmitting(false);
     }
   };
 
@@ -376,24 +460,52 @@ const StudentManager = () => {
             gap: '8px'
           }}>
             <span style={{ color: '#6b7280', fontSize: '0.9rem' }}>
-              Need to add a whole class at once? Paste a list or upload a CSV file.
+              Need to add a whole class at once? Paste a list, upload a CSV, or promote
+              an existing roster from last year.
             </span>
-            <button
-              type="button"
-              onClick={openBulkModal}
-              style={{
-                padding: '10px 20px',
-                borderRadius: '10px',
-                border: '2px solid #6366f1',
-                background: '#fff',
-                color: '#6366f1',
-                fontWeight: 700,
-                cursor: 'pointer',
-                fontSize: '0.95rem'
-              }}
-            >
-              📥 Bulk Import…
-            </button>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={openBulkModal}
+                style={{
+                  padding: '10px 20px',
+                  borderRadius: '10px',
+                  border: '2px solid #6366f1',
+                  background: '#fff',
+                  color: '#6366f1',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  fontSize: '0.95rem'
+                }}
+              >
+                📥 Bulk Import…
+              </button>
+              <button
+                type="button"
+                onClick={openPromoteModal}
+                disabled={loading || roster.length === 0}
+                title={
+                  roster.length === 0
+                    ? 'Load a class with students before promoting.'
+                    : `Promote everyone in ${selectedClass} (${selectedYear}) to the next class.`
+                }
+                style={{
+                  padding: '10px 20px',
+                  borderRadius: '10px',
+                  border: 'none',
+                  background: roster.length === 0
+                    ? '#e5e7eb'
+                    : 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                  color: roster.length === 0 ? '#9ca3af' : '#fff',
+                  fontWeight: 700,
+                  cursor: (loading || roster.length === 0) ? 'not-allowed' : 'pointer',
+                  fontSize: '0.95rem',
+                  boxShadow: roster.length === 0 ? 'none' : '0 4px 16px rgba(245, 158, 11, 0.3)'
+                }}
+              >
+                🎓 Promote to Next Class…
+              </button>
+            </div>
           </div>
         </div>
 
@@ -657,6 +769,236 @@ const StudentManager = () => {
                 }}
               >
                 {bulkSubmitting ? 'Importing…' : `Import ${parsedBulkNames.length || ''}`.trim()}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {promoteOpen && (
+        <div
+          onClick={closePromoteModal}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: '20px'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#fff',
+              borderRadius: '16px',
+              width: '100%',
+              maxWidth: '720px',
+              maxHeight: '90vh',
+              overflow: 'auto',
+              padding: '28px',
+              boxShadow: '0 20px 60px rgba(0,0,0,0.3)'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
+              <div>
+                <h2 style={{ margin: 0, color: '#1f2937', fontSize: '1.4rem' }}>
+                  🎓 Promote to Next Class
+                </h2>
+                <p style={{ margin: '4px 0 0', color: '#6b7280', fontSize: '0.9rem' }}>
+                  Move the entire <strong>{selectedClass}</strong> roster from{' '}
+                  <strong>{selectedYear}</strong> into a new class for the new academic year.
+                  Original records (with marks) stay where they are.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closePromoteModal}
+                disabled={promoteSubmitting}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  fontSize: '1.5rem',
+                  color: '#6b7280',
+                  cursor: promoteSubmitting ? 'not-allowed' : 'pointer',
+                  lineHeight: 1
+                }}
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
+
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '16px',
+              marginTop: '16px'
+            }}>
+              <div>
+                <label style={styles.label}>From</label>
+                <div style={{
+                  padding: '12px 16px',
+                  borderRadius: '12px',
+                  background: '#f3f4f6',
+                  color: '#374151',
+                  fontWeight: 600
+                }}>
+                  {selectedClass} · {selectedYear}
+                </div>
+              </div>
+              <div>
+                <label style={styles.label}>Target Class</label>
+                <select
+                  value={promoteToClass}
+                  onChange={(e) => setPromoteToClass(e.target.value)}
+                  disabled={promoteSubmitting}
+                  style={styles.select}
+                >
+                  {classes.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+              <div>
+                <label style={styles.label}>Target Academic Year</label>
+                <select
+                  value={promoteToYear}
+                  onChange={(e) => setPromoteToYear(e.target.value)}
+                  disabled={promoteSubmitting}
+                  style={styles.select}
+                >
+                  {years.map((y) => <option key={y} value={y}>{y}</option>)}
+                </select>
+              </div>
+              <div>
+                <label style={styles.label}>To</label>
+                <div style={{
+                  padding: '12px 16px',
+                  borderRadius: '12px',
+                  background: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)',
+                  color: '#92400e',
+                  fontWeight: 700
+                }}>
+                  {promoteToClass} · {promoteToYear}
+                </div>
+              </div>
+            </div>
+
+            <div style={{
+              marginTop: '18px',
+              padding: '14px 16px',
+              background: '#f9fafb',
+              borderRadius: '12px',
+              border: '1px solid #e5e7eb',
+              fontSize: '0.95rem',
+              color: '#1f2937'
+            }}>
+              {promoteIsNoOp ? (
+                <span style={{ color: '#b91c1c', fontWeight: 600 }}>
+                  ⚠️ Source and target are the same. Pick a different class or year.
+                </span>
+              ) : promoteTargetLoading ? (
+                <span style={{ color: '#6b7280' }}>Checking the target roster…</span>
+              ) : (
+                <>
+                  <div>
+                    <strong style={{ color: '#059669' }}>
+                      {willPromote.length} student{willPromote.length === 1 ? '' : 's'}
+                    </strong>{' '}
+                    will be added to <strong>{promoteToClass} ({promoteToYear})</strong>.
+                  </div>
+                  {alreadyInTarget.length > 0 && (
+                    <div style={{ marginTop: '6px', color: '#92400e' }}>
+                      Already enrolled in target — will be skipped ({alreadyInTarget.length}):{' '}
+                      {alreadyInTarget.slice(0, 8).map(s => s.name).join(', ')}
+                      {alreadyInTarget.length > 8 ? `, +${alreadyInTarget.length - 8} more` : ''}
+                    </div>
+                  )}
+                  {promoteTargetRoster.length > 0 && (
+                    <div style={{ marginTop: '6px', color: '#6b7280', fontSize: '0.85rem' }}>
+                      Target currently has {promoteTargetRoster.length} student
+                      {promoteTargetRoster.length === 1 ? '' : 's'}.
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            {promoteResult && (
+              <div style={{
+                marginTop: '14px',
+                padding: '14px',
+                background: '#ecfdf5',
+                borderRadius: '10px',
+                border: '1px solid #10b981',
+                fontSize: '0.9rem',
+                color: '#065f46'
+              }}>
+                <strong>✓ Promoted: {promoteResult.promoted}</strong> to{' '}
+                {promoteResult.toClass} ({promoteResult.toYear}).
+                {promoteResult.skippedExisting && promoteResult.skippedExisting.length > 0 && (
+                  <div style={{ marginTop: '6px', color: '#92400e' }}>
+                    Skipped (already in target): {promoteResult.skippedExisting.length} —{' '}
+                    {promoteResult.skippedExisting.slice(0, 6).join(', ')}
+                    {promoteResult.skippedExisting.length > 6 ? '…' : ''}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
+              <button
+                type="button"
+                onClick={closePromoteModal}
+                disabled={promoteSubmitting}
+                style={{
+                  padding: '10px 18px',
+                  borderRadius: '10px',
+                  border: '1px solid #d1d5db',
+                  background: '#fff',
+                  color: '#374151',
+                  fontWeight: 600,
+                  cursor: promoteSubmitting ? 'not-allowed' : 'pointer'
+                }}
+              >
+                {promoteResult ? 'Done' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={handlePromoteSubmit}
+                disabled={
+                  promoteSubmitting ||
+                  promoteIsNoOp ||
+                  promoteTargetLoading ||
+                  willPromote.length === 0 ||
+                  Boolean(promoteResult)
+                }
+                style={{
+                  padding: '10px 22px',
+                  borderRadius: '10px',
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                  color: '#fff',
+                  fontWeight: 700,
+                  cursor: (
+                    promoteSubmitting ||
+                    promoteIsNoOp ||
+                    willPromote.length === 0 ||
+                    Boolean(promoteResult)
+                  ) ? 'not-allowed' : 'pointer',
+                  opacity: (
+                    promoteSubmitting ||
+                    promoteIsNoOp ||
+                    willPromote.length === 0 ||
+                    Boolean(promoteResult)
+                  ) ? 0.6 : 1,
+                  boxShadow: '0 4px 12px rgba(245, 158, 11, 0.3)'
+                }}
+              >
+                {promoteSubmitting
+                  ? 'Promoting…'
+                  : `Promote ${willPromote.length || ''} student${willPromote.length === 1 ? '' : 's'}`.trim()}
               </button>
             </div>
           </div>

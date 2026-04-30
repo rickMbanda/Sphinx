@@ -127,3 +127,24 @@ export const bulkCreateRosterStudents = async ({ names, className, academicYear 
       body:    JSON.stringify({ names, class: className, academicYear })
     })
   );
+
+/**
+ * Roster: promote a whole class to a new class / new academic year.
+ * Payload: { fromClass, fromYear, toClass, toYear, studentIds? }
+ *   - studentIds (optional) limits the promotion to a subset of source records.
+ *
+ * Returns: {
+ *   success, fromClass, fromYear, toClass, toYear,
+ *   sourceTotal, promoted, skippedExisting, promotedNames
+ * }
+ */
+export const promoteRoster = async ({
+  fromClass, fromYear, toClass, toYear, studentIds
+}) =>
+  handleResponse(
+    await fetch(`${getBaseUrl()}/roster/promote`, {
+      method:  'POST',
+      headers: authHeaders(),
+      body:    JSON.stringify({ fromClass, fromYear, toClass, toYear, studentIds })
+    })
+  );

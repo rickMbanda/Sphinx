@@ -8,6 +8,7 @@ router.post('/upsert', ctrl.upsertMarks);
 // Roster management — separate from marks entry
 router.post('/roster',                          ctrl.createRosterStudent);
 router.post('/roster/bulk',                     ctrl.bulkCreateRosterStudents);
+router.post('/roster/promote',                  ctrl.promoteRoster);
 router.get('/roster/class/:className',          ctrl.getRosterByClass);
 
 // Flat-format reads (compatible with existing reports / frontend)

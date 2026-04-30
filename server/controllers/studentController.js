@@ -494,6 +494,117 @@ exports.getRosterByClass = async (req, res) => {
   }
 };
 
+// ── Controller: Promote a class roster to the next class / next academic year
+// Body: { fromClass, fromYear, toClass, toYear, studentIds? }
+//   - fromClass / fromYear: source roster to copy from (required)
+//   - toClass   / toYear:   destination class & year       (required)
+//   - studentIds (optional): subset of source-record _ids to promote.
+//                            If omitted, the whole source roster is promoted.
+//
+// Behaviour:
+//   - Creates fresh roster docs in {toClass, toYear} with no marks.
+//   - Source records are left untouched (history is preserved).
+//   - Students who already exist in {toClass, toYear} are skipped (idempotent).
+//   - Returns counts + the names actually created and the names skipped.
+exports.promoteRoster = async (req, res) => {
+  try {
+    const {
+      fromClass, fromYear,
+      toClass,   toYear,
+      studentIds
+    } = req.body;
+
+    if (!fromClass || !fromYear || !toClass || !toYear) {
+      return res.status(400).json({
+        error: 'fromClass, fromYear, toClass, and toYear are all required.'
+      });
+    }
+
+    const fromYearStr  = fromYear.toString().trim();
+    const toYearStr    = toYear.toString().trim();
+    const fromClassKey = normalizeKey(fromClass);
+    const toClassTrim  = toClass.trim();
+    const toClassKey   = normalizeKey(toClassTrim);
+
+    if (fromClassKey === toClassKey && fromYearStr === toYearStr) {
+      return res.status(400).json({
+        error: 'Source and destination class/year are identical. Pick a different target.'
+      });
+    }
+
+    // Pull the source roster
+    const srcQuery = {
+      classKey:        fromClassKey,
+      academicYearKey: fromYearStr
+    };
+    if (Array.isArray(studentIds) && studentIds.length > 0) {
+      srcQuery._id = { $in: studentIds };
+    }
+    const sourceRoster = await StudentRecord.find(
+      srcQuery,
+      'name nameKey'
+    ).sort({ name: 1 });
+
+    if (sourceRoster.length === 0) {
+      return res.status(404).json({
+        error: `No students found in ${fromClass} (${fromYearStr}) to promote.`
+      });
+    }
+
+    // Find anyone already enrolled in the destination
+    const existing = await StudentRecord.find(
+      {
+        classKey:        toClassKey,
+        academicYearKey: toYearStr,
+        nameKey:         { $in: sourceRoster.map(s => s.nameKey) }
+      },
+      'name nameKey'
+    );
+    const existingKeys = new Set(existing.map(e => e.nameKey));
+    const skippedExisting = sourceRoster
+      .filter(s => existingKeys.has(s.nameKey))
+      .map(s => s.name);
+
+    const toInsert = sourceRoster
+      .filter(s => !existingKeys.has(s.nameKey))
+      .map(s => ({
+        name:            s.name,
+        class:           toClassTrim,
+        academicYear:    toYearStr,
+        nameKey:         s.nameKey,
+        classKey:        toClassKey,
+        academicYearKey: toYearStr
+      }));
+
+    let inserted = [];
+    if (toInsert.length > 0) {
+      try {
+        inserted = await StudentRecord.insertMany(toInsert, { ordered: false });
+      } catch (bulkErr) {
+        if (bulkErr.insertedDocs) {
+          inserted = bulkErr.insertedDocs;
+        } else {
+          throw bulkErr;
+        }
+      }
+    }
+
+    res.status(201).json({
+      success:        true,
+      fromClass,
+      fromYear:       fromYearStr,
+      toClass:        toClassTrim,
+      toYear:         toYearStr,
+      sourceTotal:    sourceRoster.length,
+      promoted:       inserted.length,
+      skippedExisting,
+      promotedNames:  inserted.map(r => r.name)
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
 exports.flattenRecord       = flattenRecord;
 exports.getRubric           = getRubric;
 exports.calculateTermlyAverage = calculateTermlyAverage;

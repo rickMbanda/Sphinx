@@ -6,6 +6,7 @@ const router  = express.Router();
 // without any changes.  POST/PUT still supported for backward compatibility.
 const studentCtrl = require('../controllers/studentController');
 const Result      = require('../models/Result');  // kept for write backward compat
+const StudentRecord = require('../models/StudentRecord');
 
 // ── Validation helpers (preserved from original) ──────────────────────────────
 const validateAcademicYear = (academicYear, useDefault = true) => {
@@ -91,13 +92,36 @@ router.post('/', async (req, res) => {
 router.put('/:id', async (req, res) => {
   try {
     // Composite ids look like "<mongoId>_term1_opener"
-    // Re-use the upsert with the term/examType extracted from the id
     const parts = req.params.id.split('_');
     if (parts.length === 3) {
       const termDisplayMap = { term1: 'Term 1', term2: 'Term 2', term3: 'Term 3' };
       const examTypeMap    = { opener: 'opener', midterm: 'midterm', endterm: 'endterm' };
       req.body.term     = req.body.term     || termDisplayMap[parts[1]];
       req.body.examType = req.body.examType || examTypeMap[parts[2]];
+
+      // The Results Manager edit form does not carry academicYear (or class), so
+      // hydrate them from the underlying StudentRecord identified by the mongoId
+      // prefix of the composite id. Without this, upsertMarks rejects with a
+      // "academicYear is required" error and the update silently fails.
+      const mongoId = parts[0];
+      try {
+        const record = await StudentRecord.findById(mongoId).select(
+          'name class academicYear'
+        );
+        if (record) {
+          req.body.name         = req.body.name         || record.name;
+          req.body.class        = req.body.class        || record.class;
+          req.body.academicYear = req.body.academicYear || record.academicYear;
+        } else {
+          return res.status(404).json({
+            error: 'Student record not found for this result. It may have been deleted.'
+          });
+        }
+      } catch (lookupErr) {
+        return res.status(400).json({
+          error: `Invalid result id "${req.params.id}": ${lookupErr.message}`
+        });
+      }
     }
     return studentCtrl.upsertMarks(req, res);
   } catch (err) {
