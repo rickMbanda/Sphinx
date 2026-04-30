@@ -5,11 +5,14 @@ import { calculateMean, calculateRubric } from '../Utils/calculations';
 import { upsertStudentMarks, fetchStudentsByClassAndExamType } from '../api/students';
 import ExamNavigation from '../Components/ExamNavigation';
 import { getSubjectsByClass } from '../Utils/subjectsByClass';
+import { useAuth } from '../contexts/AuthContext';
 
 const EndtermExam = () => {
   const location = useLocation();
+  const { user } = useAuth();
   const selectedClass = location.state?.selectedClass ||
-    new URLSearchParams(location.search).get('class') || 'Playgroup';
+    new URLSearchParams(location.search).get('class') ||
+    user?.assignedClass || 'Playgroup';
   const selectedTerm  = location.state?.selectedTerm  || 'Term 1';
   const selectedYear  = location.state?.selectedYear  || new Date().getFullYear().toString();
 
