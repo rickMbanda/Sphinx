@@ -144,15 +144,10 @@ exports.upsertMarks = async (req, res) => {
     const classKey       = normalizeKey(className);
     const academicYearKey = academicYear.toString().trim();
 
-    let record = await StudentRecord.findOne({ nameKey, classKey, academicYearKey });
+    const record = await StudentRecord.findOne({ nameKey, classKey, academicYearKey });
     if (!record) {
-      record = new StudentRecord({
-        name: name.trim(),
-        class: className.trim(),
-        academicYear: academicYearKey,
-        nameKey,
-        classKey,
-        academicYearKey
+      return res.status(404).json({
+        error: `Student "${name}" is not in the roster for ${className} (${academicYearKey}). Please add them in the Manage Students module first.`
       });
     }
 
@@ -275,6 +270,78 @@ exports.deleteRecord = async (req, res) => {
     res.json({ success: true });
   } catch (err) {
     res.status(400).json({ error: err.message });
+  }
+};
+
+// ── Controller: Create a new roster student (no marks) ────────────────────────
+exports.createRosterStudent = async (req, res) => {
+  try {
+    const { name, class: className, academicYear } = req.body;
+    if (!name || !className || !academicYear) {
+      return res.status(400).json({ error: 'name, class, and academicYear are required' });
+    }
+
+    const trimmedName = name.trim();
+    const trimmedClass = className.trim();
+    const yearStr = academicYear.toString().trim();
+    const nameKey  = normalizeStudentName(trimmedName);
+    const classKey = normalizeKey(trimmedClass);
+
+    if (!nameKey) {
+      return res.status(400).json({ error: 'Student name cannot be empty.' });
+    }
+
+    const existing = await StudentRecord.findOne({
+      nameKey, classKey, academicYearKey: yearStr
+    });
+    if (existing) {
+      return res.status(409).json({
+        error: `"${trimmedName}" already exists in ${trimmedClass} (${yearStr}).`
+      });
+    }
+
+    const record = new StudentRecord({
+      name: trimmedName,
+      class: trimmedClass,
+      academicYear: yearStr
+    });
+    await record.save();
+
+    res.status(201).json({
+      _id:          record._id,
+      name:         record.name,
+      class:        record.class,
+      academicYear: record.academicYear
+    });
+  } catch (err) {
+    if (err.code === 11000) {
+      return res.status(409).json({ error: 'Student already exists for this class and year.' });
+    }
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ── Controller: Roster (just name + class + year) for a class ─────────────────
+exports.getRosterByClass = async (req, res) => {
+  try {
+    const { academicYear } = req.query;
+    const classKey = normalizeKey(req.params.className);
+    const query = { classKey };
+    if (academicYear) query.academicYearKey = academicYear.toString().trim();
+
+    const records = await StudentRecord
+      .find(query, '_id name class academicYear')
+      .sort({ name: 1 });
+
+    res.json(records.map(r => ({
+      _id:             r._id,
+      studentRecordId: r._id.toString(),
+      name:            r.name,
+      class:           r.class,
+      academicYear:    r.academicYear
+    })));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 };
 

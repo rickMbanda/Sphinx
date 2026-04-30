@@ -1,4 +1,4 @@
-import { fetchStudentsByClass, fetchStudentsByClassAndExamType } from '../api/students';
+import { fetchRosterByClass, fetchStudentsByClassAndExamType } from '../api/students';
 
 const normalizeName = (n) => (n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -10,7 +10,7 @@ export const loadGradingRows = async ({
   subjects
 }) => {
   const [rosterRows, existingMarks] = await Promise.all([
-    fetchStudentsByClass(selectedClass, selectedYear),
+    fetchRosterByClass(selectedClass, selectedYear),
     fetchStudentsByClassAndExamType(selectedClass, examType, selectedYear, selectedTerm)
   ]);
 
@@ -26,12 +26,6 @@ export const loadGradingRows = async ({
   const marksByName = new Map();
   (existingMarks || []).forEach((m) => {
     marksByName.set(normalizeName(m.name), m);
-  });
-
-  marksByName.forEach((m, key) => {
-    if (!roster.has(key)) {
-      roster.set(key, { name: m.name, studentRecordId: m.studentRecordId });
-    }
   });
 
   const baseId = Date.now();

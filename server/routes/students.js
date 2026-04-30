@@ -2,8 +2,12 @@ const express = require('express');
 const router  = express.Router();
 const ctrl    = require('../controllers/studentController');
 
-// Upsert marks for one student (create if new, update specific term/examType if existing)
+// Upsert marks for one student (record must already exist in the roster)
 router.post('/upsert', ctrl.upsertMarks);
+
+// Roster management — separate from marks entry
+router.post('/roster',                          ctrl.createRosterStudent);
+router.get('/roster/class/:className',          ctrl.getRosterByClass);
 
 // Flat-format reads (compatible with existing reports / frontend)
 router.get('/',                                   ctrl.getAll);

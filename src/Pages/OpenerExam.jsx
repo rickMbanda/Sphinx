@@ -19,21 +19,10 @@ const OpenerExam = () => {
 
   const subjects = getSubjectsByClass(selectedClass);
 
-  const makeEmptyStudent = () => {
-    const s = {
-      id: Date.now() + Math.random(),
-      name: '', mean: '', rubric: '',
-      examType: 'opener', class: selectedClass,
-      term: selectedTerm, academicYear: selectedYear
-    };
-    subjects.forEach(sub => { s[sub] = ''; });
-    return s;
-  };
-
-  const [students, setStudents] = useState([makeEmptyStudent()]);
+  const [students, setStudents] = useState([]);
   const [loadingExisting, setLoadingExisting] = useState(true);
 
-  // Pre-populate grid with the full class roster, merged with any existing marks
+  // Load the roster (with any existing marks merged in) — never auto-create rows
   useEffect(() => {
     const load = async () => {
       setLoadingExisting(true);
@@ -45,11 +34,10 @@ const OpenerExam = () => {
           examType: 'opener',
           subjects
         });
-        if (rows.length > 0) {
-          setStudents([...rows, makeEmptyStudent()]);
-        }
+        setStudents(rows);
       } catch (err) {
         console.error('Could not load class roster for opener:', err);
+        setStudents([]);
       } finally {
         setLoadingExisting(false);
       }
@@ -102,16 +90,6 @@ const OpenerExam = () => {
     );
   };
 
-  const addStudentRow = (preConfigured = null) => {
-    const hasEmpty = students.some(s =>
-      (!s.name || !s.name.trim()) &&
-      subjects.every(sub => !s[sub] || s[sub] === '')
-    );
-    if (!preConfigured && hasEmpty) return;
-    const newRow = preConfigured || makeEmptyStudent();
-    setStudents(prev => [...prev, newRow]);
-  };
-
   const styles = {
     container: {
       background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
@@ -156,7 +134,6 @@ const OpenerExam = () => {
         <DataEntryGrid
           students={students}
           updateStudent={updateStudent}
-          addStudentRow={addStudentRow}
           saveStudent={saveStudent}
           selectedClass={selectedClass}
           selectedYear={selectedYear}

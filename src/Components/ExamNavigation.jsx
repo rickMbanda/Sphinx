@@ -59,6 +59,11 @@ const ExamNavigation = () => {
                   Reports
                 </button>
               </Link>
+              <Link to="/students" style={{ textDecoration: 'none' }}>
+                <button className={`nav-button ${location.pathname === '/students' ? 'active' : ''}`}>
+                  Students
+                </button>
+              </Link>
               <Link to="/results-manager" style={{ textDecoration: 'none' }}>
                 <button className={`nav-button ${location.pathname === '/results-manager' ? 'active' : ''}`}>
                   Results Manager

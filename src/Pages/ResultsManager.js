@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   fetchResults,
-  addResult,
   updateResult,
   deleteResult
 } from '../api/results';
@@ -20,28 +20,9 @@ const showFeedback = (message, setFeedback) => {
   setTimeout(() => setFeedback(''), 3000);
 };
 
-const createEmptyResult = (examType, selectedClass, selectedTerm) => {
-  const subjects = getSubjectsByClass(selectedClass);
-  const result = {
-    name: '',
-    mean: '',
-    rubric: '',
-    examType: examType,
-    class: selectedClass || '',
-    term: selectedTerm || 'Term 1'
-  };
-
-  // Initialize all subjects to empty string
-  subjects.forEach(subject => {
-    result[subject] = '';
-  });
-
-  return result;
-};
-
 const ResultsManager = () => {
   const [results, setResults] = useState([]);
-  const [form, setForm] = useState({});
+  const [form, setForm] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [selectedExamType, setSelectedExamType] = useState('opener');
   const [selectedClass, setSelectedClass] = useState('');
@@ -54,8 +35,8 @@ const ResultsManager = () => {
   }, []);
 
   useEffect(() => {
-    // Reset form when class, exam type, or term changes
-    setForm(createEmptyResult(selectedExamType, selectedClass, selectedTerm));
+    // Cancel any in-progress edit when filters change
+    setForm(null);
     setEditingId(null);
   }, [selectedClass, selectedExamType, selectedTerm]);
 
@@ -91,11 +72,16 @@ const ResultsManager = () => {
     setForm(editForm);
   };
 
+  const handleCancelEdit = () => {
+    setEditingId(null);
+    setForm(null);
+  };
+
   const handleDelete = async id => {
-    if (window.confirm('Are you sure you want to delete this result?')) {
+    if (window.confirm('Delete these marks? This only removes the marks for this exam — the student stays in the roster.')) {
       await deleteResult(id);
       setResults(results.filter(r => r._id !== id));
-      showFeedback('Result deleted successfully!', setFeedback);
+      showFeedback('Marks deleted successfully!', setFeedback);
     }
   };
 
@@ -119,33 +105,34 @@ const ResultsManager = () => {
   const handleSubmit = async e => {
     e.preventDefault();
 
-    if (!form.class) {
-      alert('Please select a class.');
-      return;
-    }
+    if (!editingId || !form) return;
 
-    // Calculate mean from current subjects
-    const subjectScores = currentSubjects.map(subject => parseFloat(form[subject])).filter(score => !isNaN(score));
-    const mean = subjectScores.length > 0 ? subjectScores.reduce((a, b) => a + b, 0) / subjectScores.length : 0;
+    const editSubjects = getSubjectsByClass(form.class);
+    const subjectScores = editSubjects
+      .map(subject => parseFloat(form[subject]))
+      .filter(score => !isNaN(score));
+    const mean = subjectScores.length > 0
+      ? subjectScores.reduce((a, b) => a + b, 0) / subjectScores.length
+      : 0;
 
-    const formWithMean = { 
-      ...form, 
+    const formWithMean = {
+      ...form,
       mean: mean.toFixed(2),
       rubric: getRubric(mean),
-      term: selectedTerm
+      term: form.term || selectedTerm
     };
 
-    if (editingId) {
-      const updated = await updateResult(editingId, formWithMean);
-      setResults(results.map(r => (r._id === editingId ? updated : r)));
+    try {
+      await updateResult(editingId, formWithMean);
+      // Re-fetch so we get the back-end's authoritative numbers (including termly avg)
+      const fresh = await fetchResults();
+      setResults(fresh);
       setEditingId(null);
-      showFeedback('Result updated successfully!', setFeedback);
-    } else {
-      const created = await addResult(formWithMean);
-      setResults([...results, created]);
-      showFeedback('Result saved successfully!', setFeedback);
+      setForm(null);
+      showFeedback('Marks updated successfully!', setFeedback);
+    } catch (err) {
+      showFeedback(`Update failed: ${err.message}`, setFeedback);
     }
-    setForm(createEmptyResult(selectedExamType, selectedClass, selectedTerm));
   };
 
   // Filter results by selected exam type, class, term, and search query
@@ -489,87 +476,95 @@ const ResultsManager = () => {
           </div>
         </div>
 
-        <div style={styles.formContainer}>
-          <h3 style={styles.formTitle}>
-            {editingId ? '✏️ Edit Student Result' : '➕ Add New Student Result'}
-          </h3>
-          <form onSubmit={handleSubmit} style={styles.form}>
-            <input 
-              name="name" 
-              value={form.name || ''} 
-              onChange={handleChange} 
-              placeholder="Student Name" 
-              required 
-              style={{
-                ...styles.input,
-                ':focus': { borderColor: '#10b981', boxShadow: '0 0 0 3px rgba(16, 185, 129, 0.1)' }
-              }}
-            />
-
-            {currentSubjects.map(subject => (
-              <input 
-                key={subject}
-                name={subject} 
-                type="number" 
-                value={form[subject] || ''} 
-                onChange={handleChange} 
-                placeholder={getSubjectDisplayName(subject)} 
-                required 
-                style={styles.input}
-                min="0"
-                max="100"
-              />
-            ))}
-
-            <select
-              name="class"
-              value={form.class || ''}
-              onChange={handleChange}
-              required
-              style={styles.select}
-            >
-              <option value="">Select Class</option>
-              {classes.map(cls => (
-                <option key={cls} value={cls}>{cls}</option>
-              ))}
-            </select>
-
-            <select
-              name="term"
-              value={form.term || selectedTerm}
-              onChange={handleChange}
-              required
-              style={styles.select}
-            >
-              {terms.map(term => (
-                <option key={term} value={term}>{term}</option>
-              ))}
-            </select>
-
-            <button 
-              type="submit" 
-              style={{
-                ...styles.buttonPrimary,
-                ':hover': { transform: 'translateY(-2px)', boxShadow: '0 6px 20px rgba(16, 185, 129, 0.4)' }
-              }}
-            >
-              {editingId ? '💾 Update' : '➕ Add'} Result
-            </button>
-
-            {editingId && (
-              <button 
-                type="button" 
-                onClick={() => { 
-                  setEditingId(null); 
-                  setForm(createEmptyResult(selectedExamType, selectedClass, selectedTerm)); 
+        {editingId && form ? (
+          <div style={styles.formContainer}>
+            <h3 style={styles.formTitle}>
+              ✏️ Edit Marks — {form.name} ({form.class} • {form.term} • {form.examType})
+            </h3>
+            <p style={{
+              textAlign: 'center',
+              color: '#92400e',
+              fontSize: '0.9rem',
+              marginTop: '-10px',
+              marginBottom: '20px'
+            }}>
+              Adjust the subject scores below. Use Manage Students to add or remove students.
+            </p>
+            <form onSubmit={handleSubmit} style={styles.form}>
+              <input
+                name="name"
+                value={form.name || ''}
+                readOnly
+                style={{
+                  ...styles.input,
+                  background: '#f3f4f6',
+                  color: '#6b7280',
+                  cursor: 'not-allowed'
                 }}
-                style={styles.buttonSecondary}
-              >
+                title="Student name cannot be changed here. Use Manage Students."
+              />
+
+              {getSubjectsByClass(form.class).map(subject => (
+                <input
+                  key={subject}
+                  name={subject}
+                  type="number"
+                  value={form[subject] ?? ''}
+                  onChange={handleChange}
+                  placeholder={getSubjectDisplayName(subject)}
+                  style={styles.input}
+                  min="0"
+                  max="100"
+                />
+              ))}
+
+              <button type="submit" style={styles.buttonPrimary}>
+                💾 Update Marks
+              </button>
+              <button type="button" onClick={handleCancelEdit} style={styles.buttonSecondary}>
                 ❌ Cancel
               </button>
-            )}
-          </form>
-        </div>
+            </form>
+          </div>
+        ) : (
+          <div style={{
+            background: 'linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%)',
+            borderRadius: '16px',
+            padding: '20px 24px',
+            marginBottom: '32px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '16px',
+            boxShadow: '0 4px 16px rgba(99, 102, 241, 0.1)'
+          }}>
+            <div>
+              <div style={{ fontSize: '1.05rem', fontWeight: 700, color: '#3730a3' }}>
+                ℹ️ This module only edits existing marks.
+              </div>
+              <div style={{ fontSize: '0.9rem', color: '#4338ca', marginTop: '4px' }}>
+                Click <strong>Edit</strong> on any row below to adjust a student's scores.
+                To add a new student, use the Manage Students module.
+              </div>
+            </div>
+            <Link
+              to="/students"
+              style={{
+                padding: '12px 20px',
+                borderRadius: '12px',
+                background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
+                color: '#fff',
+                textDecoration: 'none',
+                fontWeight: 600,
+                boxShadow: '0 4px 16px rgba(99, 102, 241, 0.3)',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              👥 Go to Manage Students
+            </Link>
+          </div>
+        )}
 
         <div style={styles.tableContainer}>
           {filteredResults.length > 0 ? (

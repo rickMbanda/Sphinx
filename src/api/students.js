@@ -90,3 +90,26 @@ export const deleteStudentRecord = async (id) =>
       headers: authHeaders()
     })
   );
+
+/**
+ * Roster: add a new student to a class for a given academic year (no marks).
+ * Required fields: name, class, academicYear.
+ */
+export const createRosterStudent = async (data) =>
+  handleResponse(
+    await fetch(`${getBaseUrl()}/roster`, {
+      method:  'POST',
+      headers: authHeaders(),
+      body:    JSON.stringify(data)
+    })
+  );
+
+/**
+ * Roster: list students currently enrolled in a class for an academic year.
+ * Returns [{ _id, studentRecordId, name, class, academicYear }].
+ */
+export const fetchRosterByClass = async (className, academicYear = null) => {
+  let url = `${getBaseUrl()}/roster/class/${encodeURIComponent(className)}`;
+  if (academicYear) url += `?academicYear=${academicYear}`;
+  return handleResponse(await fetch(url, { headers: authHeaders() }));
+};

@@ -103,19 +103,22 @@ Kept for backward compatibility. All 2,519 historical flat records were migrated
 
 # Data Reset (April 2026)
 
-- All 2025 records were purged (943 StudentRecord docs + 2088 legacy Result rows deleted).
-- All 2026 records that were not Term 1 Midterm or Term 1 Endterm were purged (363 opener slots cleared, 328 student docs that had only opener data dropped).
-- Current dataset: **68 StudentRecord docs in 2026**, all Term 1 Midterm. By class: **Grade 1 = 38, Playgroup = 30**. Endterm slots are open and can be entered going forward.
+- All student records were wiped via `server/wipe-students.js` (deleted 68 StudentRecord docs + 68 legacy Result rows). Database now starts fresh.
 
-# Data Entry Permissions
+# Roster as Single Source of Truth (April 2026 redesign)
 
-- The "+ Add Student" button has been removed from the data entry grid (`src/Components/DataEntryGrid.jsx`). Teachers can only enter marks against the existing roster; only the admin should add new students through admin tooling.
+The system now has one canonical roster of students per class/year. All exam pages, the marks editor, and reports read from this roster.
 
-# Data Entry Grid Pre-population
-
-- `src/Utils/loadGradingRows.js` is shared by `OpenerExam`, `MidtermExam`, and `EndTermExam`. It fetches the full class roster for the academic year (`fetchStudentsByClass`) and merges in any existing marks for the specific (term × examType) being entered (`fetchStudentsByClassAndExamType`).
-- Result: opening any exam page shows every student in the class as a row, with marks pre-filled where they exist and blank rows where they don't. Rows are sorted alphabetically by name.
-- A class with zero records (e.g. PP1 today) will load an empty grid until an admin adds students.
+- **Admin-only Student Manager** (`src/Pages/StudentManager.jsx`, route `/students`): the only place new students can be added. Admin picks Class + Academic Year, sees the current roster, and adds students by name. Backed by `POST /api/students/roster` and `GET /api/students/roster/class/:className`.
+- **Roster API** (`server/controllers/studentController.js`):
+  - `createRosterStudent` — creates a StudentRecord with empty term1/2/3 marks (roster entry only).
+  - `getRosterByClass` — returns the class roster for an academic year.
+  - `upsertMarks` — now **404s if the student is not in the roster**. Mark entry can never auto-create a student.
+- **Frontend roster loading** (`src/Utils/loadGradingRows.js`): fetches the roster via the new endpoint and merges in any existing marks for the (term × examType) being entered.
+- **Exam pages** (`OpenerExam.jsx`, `MidtermExam.jsx`, `EndTermExam.jsx`): no longer create empty trailing rows or expose any "add student" UI. They render exactly the roster.
+- **DataEntryGrid** (`src/Components/DataEntryGrid.jsx`): name field is read-only; no add-row button; no datalist; shows an empty-state message linking to Manage Students if the roster is empty.
+- **ResultsManager** (`src/Pages/ResultsManager.js`): the "Add Result" form is removed. It is now an edit-only marks editor; the name field on the edit form is read-only. A banner directs users to Manage Students for adding/removing students.
+- **Navigation**: admin-only "Students" link added to `ExamNavigation`; "Manage Students" button added to the Dashboard.
 
 # External Dependencies
 

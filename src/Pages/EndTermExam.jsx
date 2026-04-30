@@ -19,18 +19,7 @@ const EndtermExam = () => {
 
   const subjects = getSubjectsByClass(selectedClass);
 
-  const makeEmptyStudent = () => {
-    const s = {
-      id: Date.now() + Math.random(),
-      name: '', mean: '', rubric: '',
-      examType: 'endterm', class: selectedClass,
-      term: selectedTerm, academicYear: selectedYear
-    };
-    subjects.forEach(sub => { s[sub] = ''; });
-    return s;
-  };
-
-  const [students, setStudents] = useState([makeEmptyStudent()]);
+  const [students, setStudents] = useState([]);
   const [loadingExisting, setLoadingExisting] = useState(true);
 
   useEffect(() => {
@@ -44,11 +33,10 @@ const EndtermExam = () => {
           examType: 'endterm',
           subjects
         });
-        if (rows.length > 0) {
-          setStudents([...rows, makeEmptyStudent()]);
-        }
+        setStudents(rows);
       } catch (err) {
         console.error('Could not load class roster for endterm:', err);
+        setStudents([]);
       } finally {
         setLoadingExisting(false);
       }
@@ -101,15 +89,6 @@ const EndtermExam = () => {
     );
   };
 
-  const addStudentRow = (preConfigured = null) => {
-    const hasEmpty = students.some(s =>
-      (!s.name || !s.name.trim()) &&
-      subjects.every(sub => !s[sub] || s[sub] === '')
-    );
-    if (!preConfigured && hasEmpty) return;
-    setStudents(prev => [...prev, preConfigured || makeEmptyStudent()]);
-  };
-
   const styles = {
     container: {
       background: 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)',
@@ -154,7 +133,6 @@ const EndtermExam = () => {
         <DataEntryGrid
           students={students}
           updateStudent={updateStudent}
-          addStudentRow={addStudentRow}
           saveStudent={saveStudent}
           selectedClass={selectedClass}
           selectedYear={selectedYear}

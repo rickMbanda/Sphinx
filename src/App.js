@@ -9,6 +9,7 @@ import MidtermExam from './Pages/MidtermExam';
 import EndTermExam from './Pages/EndTermExam';
 import Reports from './Pages/Reports';
 import ResultsManager from './Pages/ResultsManager';
+import StudentManager from './Pages/StudentManager';
 import UserManagement from './Pages/UserManagement';
 import ChangePassword from './Pages/ChangePassword';
 
@@ -45,6 +46,7 @@ const ProtectedRoutes = () => {
           <Route path="/" element={<Dashboard />} />
           <Route path="/reports" element={<Reports />} />
           <Route path="/results-manager" element={<ResultsManager />} />
+          <Route path="/students" element={<StudentManager />} />
           <Route path="/users" element={<UserManagement />} />
         </>
       ) : (
@@ -62,6 +64,7 @@ const ProtectedRoutes = () => {
         <>
           <Route path="/reports" element={<Navigate to="/opener" replace />} />
           <Route path="/results-manager" element={<Navigate to="/opener" replace />} />
+          <Route path="/students" element={<Navigate to="/opener" replace />} />
           <Route path="/users" element={<Navigate to="/opener" replace />} />
         </>
       )}
