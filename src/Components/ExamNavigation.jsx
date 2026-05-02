@@ -17,8 +17,12 @@ const ExamNavigation = () => {
   const [examMenuOpen, setExamMenuOpen] = useState(false);
   const examMenuRef = useRef(null);
 
-  // Active when the user is on one of the three exam routes
+  const teacherAllowedExam = user?.allowedExamType || 'opener';
+  const visibleOptions = isAdmin
+    ? EXAM_OPTIONS
+    : EXAM_OPTIONS.filter((o) => o.path === `/${teacherAllowedExam}`);
   const activeExam = EXAM_OPTIONS.find((o) => o.path === location.pathname);
+  const activeVisibleExam = visibleOptions.find((o) => o.path === location.pathname) || visibleOptions[0];
 
   // Close the dropdown on route change
   useEffect(() => { setExamMenuOpen(false); }, [location.pathname]);
@@ -42,7 +46,7 @@ const ExamNavigation = () => {
           <h2 className="exam-nav-title">Exam Modules</h2>
           <span style={{
             fontSize: '0.75rem',
-            background: isAdmin ? '#7c3aed' : '#0891b2',
+            background: isAdmin ? '#4169E1' : '#0891b2',
             color: '#fff',
             padding: '2px 10px',
             borderRadius: '20px',
@@ -98,13 +102,13 @@ const ExamNavigation = () => {
                 />
               </svg>
               <span className="exam-type-label">
-                {activeExam ? activeExam.label : 'Exam Type'}
+                {activeVisibleExam ? activeVisibleExam.label : 'Exam Type'}
               </span>
               <span className={`exam-type-chevron ${examMenuOpen ? 'open' : ''}`} aria-hidden="true">▼</span>
             </button>
             {examMenuOpen && (
               <div className="exam-type-menu" role="menu">
-                {EXAM_OPTIONS.map((opt) => (
+                {visibleOptions.map((opt) => (
                   <Link
                     key={opt.path}
                     to={opt.path}

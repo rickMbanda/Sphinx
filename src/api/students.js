@@ -1,10 +1,7 @@
 // New structured API for the StudentRecord model.
 // Each student has ONE document per academic year; marks are nested by term → examType.
 
-const getBaseUrl = () =>
-  window.location.hostname === 'localhost'
-    ? 'http://localhost:5000/api/students'
-    : `${window.location.protocol}//${window.location.hostname}:5000/api/students`;
+const getBaseUrl = () => '/api/students';
 
 const authHeaders = () => ({
   'Content-Type': 'application/json',

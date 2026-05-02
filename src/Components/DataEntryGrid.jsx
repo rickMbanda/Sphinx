@@ -5,7 +5,8 @@ const DataEntryGrid = ({
   students,
   updateStudent,
   saveStudent,
-  selectedClass
+  selectedClass,
+  locked = false
 }) => {
   const subjects = getSubjectsByClass(selectedClass || 'Grade 1');
   const [savingStudents, setSavingStudents] = useState(new Set());
@@ -25,7 +26,7 @@ const DataEntryGrid = ({
       )
     );
 
-    if (!isReadyToSave) return;
+    if (!isReadyToSave || locked) return;
 
     let alreadySaving = false;
     setSavingStudents((prev) => {
@@ -156,6 +157,15 @@ const DataEntryGrid = ({
     },
     tableRowEven: { backgroundColor: '#f8f9fa' },
     tableRowOdd:  { backgroundColor: '#fff' },
+    lockBanner: {
+      backgroundColor: '#edf2ff',
+      border: '1px solid #c7d2fe',
+      color: '#312e81',
+      borderRadius: '8px',
+      padding: '14px 18px',
+      marginBottom: '18px',
+      fontSize: '14px'
+    },
     emptyRoster: {
       padding: '40px 20px',
       textAlign: 'center',
@@ -183,6 +193,11 @@ const DataEntryGrid = ({
           💡 Marks save automatically when all required fields are filled. To add or remove a student, use the Manage Students module.
         </p>
       </div>
+      {locked && (
+        <div style={styles.lockBanner}>
+          🔒 This exam is locked for teacher input. Only an admin can unlock marks or change the lock settings.
+        </div>
+      )}
 
       {!hasRoster ? (
         <div style={styles.emptyRoster}>
@@ -221,13 +236,15 @@ const DataEntryGrid = ({
                     <select
                       style={{
                         ...styles.input,
-                        cursor: 'pointer',
+                        cursor: locked ? 'not-allowed' : 'pointer',
                         backgroundColor: student.examStatus === 'absent' ? '#ffe6e6'
                           : student.examStatus === 'incomplete' ? '#fff3cd'
                           : '#e8f5e9'
                       }}
                       value={student.examStatus || 'sat'}
+                      disabled={locked}
                       onChange={(e) => {
+                        if (locked) return;
                         const newStatus = e.target.value;
                         updateStudent(student.id, 'examStatus', newStatus);
                         if (newStatus === 'absent') {
@@ -246,15 +263,16 @@ const DataEntryGrid = ({
                         style={{
                           ...styles.input,
                           backgroundColor: student.examStatus === 'absent' ? '#f8f9fa' : '#fff',
-                          color: student.examStatus === 'absent' ? '#6c757d' : 'inherit'
+                          color: student.examStatus === 'absent' ? '#6c757d' : 'inherit',
+                          cursor: locked ? 'not-allowed' : 'text'
                         }}
                         type="number"
                         min="0"
                         max="100"
                         value={student[subject] ?? ''}
-                        disabled={student.examStatus === 'absent'}
+                        disabled={student.examStatus === 'absent' || locked}
                         onChange={(e) => {
-                          if (student.examStatus === 'absent') return;
+                          if (student.examStatus === 'absent' || locked) return;
                           const value = e.target.value;
                           if (value === '') {
                             updateStudent(student.id, subject, '');

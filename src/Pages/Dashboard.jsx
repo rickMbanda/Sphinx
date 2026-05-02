@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import ExamNavigation from '../Components/ExamNavigation';
 import { useAuth } from '../contexts/AuthContext';
@@ -12,35 +12,6 @@ const Dashboard = () => {
   const [selectedClass, setSelectedClass] = useState(assignedClass || 'Playgroup');
   const [selectedTerm, setSelectedTerm] = useState('Term 1');
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear().toString());
-  const [examMenuOpen, setExamMenuOpen] = useState(false);
-  const examMenuRef = useRef(null);
-
-  // Close the exam-type dropdown when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (examMenuRef.current && !examMenuRef.current.contains(e.target)) {
-        setExamMenuOpen(false);
-      }
-    };
-    if (examMenuOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-      return () => document.removeEventListener('mousedown', handleClickOutside);
-    }
-  }, [examMenuOpen]);
-
-  const goToExam = (path) => {
-    setExamMenuOpen(false);
-    navigate(path, { state: { selectedClass, selectedTerm, selectedYear } });
-  };
-
-  const examOptions = [
-    { key: 'opener',  label: 'Opener Exam',  icon: '🚀', path: '/opener',
-      gradient: 'linear-gradient(135deg, #10b981 0%, #059669 100%)' },
-    { key: 'midterm', label: 'Midterm Exam', icon: '📚', path: '/midterm',
-      gradient: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' },
-    { key: 'endterm', label: 'Endterm Exam', icon: '🏆', path: '/endterm',
-      gradient: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)' }
-  ];
 
   const classes = [
     'Playgroup', 'PP1', 'PP2', 'Grade 1', 'Grade 2', 'Grade 3', 
@@ -58,7 +29,7 @@ const Dashboard = () => {
 
   const styles = {
     container: {
-      background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+      background: 'linear-gradient(135deg, #7ec8ff 0%, #56b0e2 100%)',
       minHeight: '100vh',
       padding: '20px',
       fontFamily: '"Inter", "Segoe UI", Tahoma, Geneva, Verdana, sans-serif'
@@ -79,9 +50,7 @@ const Dashboard = () => {
     title: {
       fontSize: '3rem',
       fontWeight: '700',
-      background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-      WebkitBackgroundClip: 'text',
-      WebkitTextFillColor: 'transparent',
+      color: '#0b3d91',
       margin: 0,
       letterSpacing: '-1px'
     },
@@ -180,11 +149,11 @@ const Dashboard = () => {
     currentSelection: {
       textAlign: 'center',
       padding: '20px',
-      background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+      background: 'linear-gradient(135deg, #0b3d91 0%, #122b55 100%)',
       color: '#ffffff',
       borderRadius: '16px',
       marginBottom: '30px',
-      boxShadow: '0 8px 32px rgba(102, 126, 234, 0.3)'
+      boxShadow: '0 8px 32px rgba(11, 61, 145, 0.3)'
     }
   };
 
@@ -208,7 +177,7 @@ const Dashboard = () => {
             <h1 style={styles.title}>Spring Valley Baptist School</h1>
           </div>
           <p style={{ ...styles.subtitle, fontStyle: 'italic', color: '#6366f1', fontWeight: '600', fontSize: '1.1rem' }}>
-            "God, Hardwork and Discipline"
+            "Godliness, Diligence and Discipline"
           </p>
           <p style={styles.subtitle}>Comprehensive student performance tracking</p>
         </div>
@@ -265,115 +234,6 @@ const Dashboard = () => {
           <h3>Current Selection: {selectedYear} - {selectedTerm} - {selectedClass}</h3>
         </div>
 
-        <div
-          ref={examMenuRef}
-          style={{
-            position: 'relative',
-            display: 'flex',
-            justifyContent: 'center',
-            marginTop: '30px'
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => setExamMenuOpen((open) => !open)}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '14px',
-              padding: '24px 48px',
-              borderRadius: '20px',
-              border: 'none',
-              fontSize: '1.4rem',
-              fontWeight: 700,
-              color: '#fff',
-              cursor: 'pointer',
-              background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
-              boxShadow: '0 10px 40px rgba(99, 102, 241, 0.35)',
-              minWidth: '320px',
-              letterSpacing: '0.5px',
-              transition: 'all 0.3s ease'
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.transform = 'scale(1.03) translateY(-2px)';
-              e.currentTarget.style.boxShadow = '0 14px 48px rgba(99, 102, 241, 0.45)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.transform = 'scale(1) translateY(0)';
-              e.currentTarget.style.boxShadow = '0 10px 40px rgba(99, 102, 241, 0.35)';
-            }}
-            aria-haspopup="menu"
-            aria-expanded={examMenuOpen}
-          >
-            <span style={{ fontSize: '2rem' }}>📝</span>
-            <span>Exam Type</span>
-            <span style={{
-              fontSize: '0.9rem',
-              transition: 'transform 0.25s ease',
-              transform: examMenuOpen ? 'rotate(180deg)' : 'rotate(0deg)'
-            }}>
-              ▼
-            </span>
-          </button>
-
-          {examMenuOpen && (
-            <div
-              role="menu"
-              style={{
-                position: 'absolute',
-                top: 'calc(100% + 12px)',
-                left: '50%',
-                transform: 'translateX(-50%)',
-                minWidth: '320px',
-                background: '#fff',
-                borderRadius: '16px',
-                boxShadow: '0 20px 60px rgba(0,0,0,0.18)',
-                padding: '12px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '10px',
-                zIndex: 100,
-                border: '1px solid #e5e7eb'
-              }}
-            >
-              {examOptions.map((opt) => (
-                <button
-                  key={opt.key}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => goToExam(opt.path)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '14px',
-                    padding: '16px 18px',
-                    borderRadius: '12px',
-                    border: 'none',
-                    cursor: 'pointer',
-                    color: '#fff',
-                    fontSize: '1.05rem',
-                    fontWeight: 600,
-                    background: opt.gradient,
-                    textAlign: 'left',
-                    transition: 'transform 0.2s ease, box-shadow 0.2s ease'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'translateX(4px)';
-                    e.currentTarget.style.boxShadow = '0 6px 20px rgba(0,0,0,0.18)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'translateX(0)';
-                    e.currentTarget.style.boxShadow = 'none';
-                  }}
-                >
-                  <span style={{ fontSize: '1.6rem' }}>{opt.icon}</span>
-                  <span>{opt.label}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
 
         <div style={{ 
           textAlign: 'center', 
@@ -390,13 +250,13 @@ const Dashboard = () => {
               alignItems: 'center',
               justifyContent: 'center',
               padding: '16px 32px',
-              background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
+              background: '#4169E1',
               color: '#ffffff',
               textDecoration: 'none',
               borderRadius: '12px',
               fontSize: 'clamp(1rem, 2vw, 1.1rem)',
               fontWeight: '600',
-              boxShadow: '0 8px 32px rgba(99, 102, 241, 0.3)',
+              boxShadow: '0 8px 32px rgba(65, 105, 225, 0.3)',
               transition: 'all 0.3s ease',
               minWidth: '180px',
               transform: 'scale(1)'

@@ -27,6 +27,11 @@ const userSchema = new mongoose.Schema({
     type: String,
     default: null
   },
+  allowedExamType: {
+    type: String,
+    enum: ['opener', 'midterm', 'endterm'],
+    default: 'opener'
+  },
   createdAt: { 
     type: Date, 
     default: Date.now 

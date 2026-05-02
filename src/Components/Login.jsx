@@ -72,9 +72,7 @@ const Login = () => {
     title: {
       fontSize: '2.5rem',
       fontWeight: '700',
-      background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-      WebkitBackgroundClip: 'text',
-      WebkitTextFillColor: 'transparent',
+      color: '#000080',
       marginBottom: '8px',
       letterSpacing: '-1px'
     },
@@ -122,9 +120,7 @@ const Login = () => {
       padding: '16px',
       borderRadius: '12px',
       border: 'none',
-      background: loading
-        ? '#9ca3af'
-        : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+      background: loading ? '#9ca3af' : '#000080',
       color: '#fff',
       fontSize: '1.1rem',
       fontWeight: '600',

@@ -17,7 +17,7 @@ const UserManagement = () => {
   const [editUser, setEditUser] = useState(null);
   const [resetTarget, setResetTarget] = useState(null);
   const [resetPassword, setResetPassword] = useState('');
-  const [form, setForm] = useState({ username: '', password: '', name: '', role: 'teacher', assignedClass: '' });
+  const [form, setForm] = useState({ username: '', password: '', name: '', role: 'teacher', assignedClass: '', allowedExamType: 'opener' });
 
   const authHeader = useCallback(() => ({ Authorization: `Bearer ${getToken()}`, 'Content-Type': 'application/json' }), [getToken]);
 
@@ -45,7 +45,12 @@ const UserManagement = () => {
         : `${API_BASE}/api/auth/users`;
       const method = editUser ? 'PUT' : 'POST';
       const body = editUser
-        ? { name: form.name, role: form.role, assignedClass: form.assignedClass }
+        ? {
+            name: form.name,
+            role: form.role,
+            assignedClass: form.assignedClass,
+            allowedExamType: form.allowedExamType
+          }
         : form;
 
       const res = await fetch(url, { method, headers: authHeader(), body: JSON.stringify(body) });
@@ -88,16 +93,23 @@ const UserManagement = () => {
 
   const startEdit = (u) => {
     setEditUser(u);
-    setForm({ username: u.username, password: '', name: u.name, role: u.role, assignedClass: u.assignedClass || '' });
+    setForm({
+      username: u.username,
+      password: '',
+      name: u.name,
+      role: u.role,
+      assignedClass: u.assignedClass || '',
+      allowedExamType: u.allowedExamType || 'opener'
+    });
     setShowForm(true);
   };
 
   const styles = {
-    page: { minHeight: '100vh', background: '#f8fafc' },
-    content: { maxWidth: '900px', margin: '0 auto', padding: '40px 20px' },
+    page: { minHeight: '100vh', background: 'linear-gradient(135deg, #bae6fd 0%, #7dd3fc 100%)' },
+    content: { maxWidth: '900px', margin: '0 auto', padding: '40px 20px', background: 'rgba(255, 255, 255, 0.95)', borderRadius: '24px', boxShadow: '0 20px 60px rgba(0, 0, 0, 0.1)' },
     header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' },
-    title: { fontSize: '1.5rem', fontWeight: '700', color: '#1e293b' },
-    btn: (color = '#667eea') => ({
+    title: { fontSize: '1.5rem', fontWeight: '700', color: '#000080' },
+    btn: (color = '#4169E1') => ({
       padding: '10px 20px', borderRadius: '8px', border: 'none',
       background: color, color: '#fff', fontWeight: '600', cursor: 'pointer', fontSize: '0.9rem'
     }),
@@ -107,8 +119,8 @@ const UserManagement = () => {
     td: { padding: '14px 16px', borderTop: '1px solid #f1f5f9', color: '#334155', fontSize: '0.95rem' },
     badge: (role) => ({
       padding: '3px 10px', borderRadius: '20px', fontSize: '0.78rem', fontWeight: '600',
-      background: role === 'admin' ? '#ede9fe' : '#e0f2fe',
-      color: role === 'admin' ? '#7c3aed' : '#0369a1'
+      background: role === 'admin' ? '#dbeafe' : '#e0f2fe',
+      color: role === 'admin' ? '#1e40af' : '#0369a1'
     }),
     modal: {
       position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)',
@@ -129,7 +141,7 @@ const UserManagement = () => {
       <div style={styles.content}>
         <div style={styles.header}>
           <h2 style={styles.title}>User Management</h2>
-          <button style={styles.btn()} onClick={() => { setEditUser(null); setForm({ username: '', password: '', name: '', role: 'teacher', assignedClass: '' }); setShowForm(true); }}>
+          <button style={styles.btn()} onClick={() => { setEditUser(null); setForm({ username: '', password: '', name: '', role: 'teacher', assignedClass: '', allowedExamType: 'opener' }); setShowForm(true); }}>
             + Add User
           </button>
         </div>
@@ -148,6 +160,7 @@ const UserManagement = () => {
                   <th style={styles.th}>Username</th>
                   <th style={styles.th}>Role</th>
                   <th style={styles.th}>Assigned Class</th>
+                  <th style={styles.th}>Allowed Exam</th>
                   <th style={styles.th}>Actions</th>
                 </tr>
               </thead>
@@ -158,6 +171,7 @@ const UserManagement = () => {
                     <td style={styles.td}>{u.username}</td>
                     <td style={styles.td}><span style={styles.badge(u.role)}>{u.role}</span></td>
                     <td style={styles.td}>{u.assignedClass || '—'}</td>
+                    <td style={styles.td}>{u.allowedExamType || 'opener'}</td>
                     <td style={styles.td}>
                       <div style={{ display: 'flex', gap: '8px' }}>
                         <button style={{ ...styles.btn('#0891b2'), padding: '6px 12px', fontSize: '0.8rem' }} onClick={() => startEdit(u)}>Edit</button>
@@ -199,6 +213,16 @@ const UserManagement = () => {
                   <option value="">— None —</option>
                   {classes.map(c => <option key={c} value={c}>{c}</option>)}
                 </select>
+                {form.role === 'teacher' && (
+                  <>
+                    <label style={styles.label}>Allowed Exam Type</label>
+                    <select style={styles.select} value={form.allowedExamType} onChange={e => setForm({ ...form, allowedExamType: e.target.value })}>
+                      <option value="opener">Opener</option>
+                      <option value="midterm">Midterm</option>
+                      <option value="endterm">Endterm</option>
+                    </select>
+                  </>
+                )}
                 <div style={styles.row}>
                   <button type="submit" style={styles.btn()}>{editUser ? 'Save Changes' : 'Create User'}</button>
                   <button type="button" style={styles.btn('#6b7280')} onClick={() => { setShowForm(false); setEditUser(null); setError(''); }}>Cancel</button>

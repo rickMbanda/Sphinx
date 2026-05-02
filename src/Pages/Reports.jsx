@@ -846,7 +846,7 @@ const Reports = () => {
     return (
       <div className="exam-module-container">
         <ExamNavigation />
-        <h1>Reports and Printing</h1>
+        <h1 style={{ color: '#000080' }}>Reports and Printing</h1>
         <p>Loading student data...</p>
       </div>
     );
@@ -854,7 +854,7 @@ const Reports = () => {
 
   const modernStyles = {
     container: {
-      background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+      background: 'linear-gradient(135deg, #bae6fd 0%, #7dd3fc 100%)',
       minHeight: '100vh',
       padding: '20px',
       fontFamily: '"Inter", "Segoe UI", Tahoma, Geneva, Verdana, sans-serif'
@@ -875,9 +875,7 @@ const Reports = () => {
     title: {
       fontSize: '3rem',
       fontWeight: '700',
-      background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-      WebkitBackgroundClip: 'text',
-      WebkitTextFillColor: 'transparent',
+      color: '#000080',
       marginBottom: '10px',
       letterSpacing: '-1px'
     },
@@ -1190,7 +1188,7 @@ const Reports = () => {
           }
           style={{
             ...styles.button,
-            background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
+            background: '#4169E1',
             opacity: (batchPrinting || selectedClass === 'All Classes' || batchStudents.length === 0) ? 0.6 : 1,
             cursor: batchPrinting
               ? 'wait'

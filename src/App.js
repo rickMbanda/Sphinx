@@ -23,7 +23,7 @@ const ProtectedRoutes = () => {
         alignItems: 'center',
         justifyContent: 'center',
         minHeight: '100vh',
-        background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+        background: 'linear-gradient(135deg, #7ec8ff 0%, #56b0e2 100%)',
         color: '#fff',
         fontSize: '1.2rem'
       }}>

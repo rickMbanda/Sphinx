@@ -1,4 +1,5 @@
 const StudentRecord = require('../models/StudentRecord');
+const LockConfig = require('../models/LockConfig');
 
 const ALL_SUBJECTS = [
   'maths', 'english', 'kiswahili', 'language', 'reading',
@@ -43,6 +44,17 @@ const normalizeStudentName = (name) => {
 };
 const normalizeKey = (str) =>
   str ? str.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[^\w\s]/g, '').trim() : '';
+
+const computeLockStatus = (config) => {
+  if (!config || !config.lockRequestedAt) return { locked: false, effectiveAt: null };
+  const effectiveAt = new Date(config.lockRequestedAt.getTime() + (config.gracePeriodMinutes || 0) * 60000);
+  return { locked: Date.now() >= effectiveAt.getTime(), effectiveAt };
+};
+
+const isExamSlotLocked = async ({ academicYear, term, examType }) => {
+  const config = await LockConfig.findOne({ academicYear, term, examType });
+  return computeLockStatus(config);
+};
 
 // ── Termly average (weighted: opener 30%, midterm 30%, endterm 40%) ───────────
 const calculateTermlyAverage = (termData) => {
@@ -149,6 +161,19 @@ exports.upsertMarks = async (req, res) => {
       return res.status(404).json({
         error: `Student "${name}" is not in the roster for ${className} (${academicYearKey}). Please add them in the Manage Students module first.`
       });
+    }
+
+    if (req.user?.role !== 'admin') {
+      const lockCheck = await isExamSlotLocked({
+        academicYear: academicYearKey,
+        term,
+        examType: examTypeKey
+      });
+      if (lockCheck.locked) {
+        return res.status(423).json({
+          error: `Marks are locked for ${term} ${examType}. Lock became active at ${lockCheck.effectiveAt.toISOString()}.` 
+        });
+      }
     }
 
     // Stamp the specific exam slot

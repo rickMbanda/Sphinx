@@ -245,7 +245,7 @@ const StudentManager = () => {
 
   const styles = {
     container: {
-      background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+      background: 'linear-gradient(135deg, #bae6fd 0%, #7dd3fc 100%)',
       minHeight: '100vh',
       padding: '20px',
       fontFamily: '"Inter", "Segoe UI", Tahoma, Geneva, Verdana, sans-serif'
@@ -262,9 +262,7 @@ const StudentManager = () => {
     title: {
       fontSize: '2.6rem',
       fontWeight: 700,
-      background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-      WebkitBackgroundClip: 'text',
-      WebkitTextFillColor: 'transparent',
+      color: '#000080',
       margin: 0,
       letterSpacing: '-1px'
     },
@@ -346,7 +344,7 @@ const StudentManager = () => {
     countBadge: {
       padding: '6px 14px',
       borderRadius: '20px',
-      background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
+      background: '#4169E1',
       color: '#fff',
       fontWeight: 700,
       fontSize: '0.9rem'

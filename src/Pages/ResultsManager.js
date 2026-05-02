@@ -5,6 +5,7 @@ import {
   updateResult,
   deleteResult
 } from '../api/results';
+import { fetchLockStatus, setLockConfig, clearLock } from '../api/locks';
 import ExamNavigation from '../Components/ExamNavigation';
 import { getSubjectsByClass, getSubjectDisplayName, getRubric } from '../Utils/subjectsByClass';
 
@@ -29,6 +30,9 @@ const ResultsManager = () => {
   const [selectedTerm, setSelectedTerm] = useState('Term 1');
   const [searchQuery, setSearchQuery] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [lockStatus, setLockStatus] = useState({ locked: false, effectiveAt: null, id: null, gracePeriodMinutes: 10 });
+  const [lockMinutes, setLockMinutes] = useState(10);
+  const selectedYear = new Date().getFullYear().toString();
 
   useEffect(() => {
     fetchResults().then(setResults);
@@ -39,6 +43,20 @@ const ResultsManager = () => {
     setForm(null);
     setEditingId(null);
   }, [selectedClass, selectedExamType, selectedTerm]);
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const status = await fetchLockStatus(selectedYear, selectedTerm, selectedExamType);
+        setLockStatus(status);
+        setLockMinutes(status.gracePeriodMinutes || 10);
+      } catch (err) {
+        console.error('Could not load lock status:', err);
+        setLockStatus({ locked: false, effectiveAt: null, id: null, gracePeriodMinutes: 10 });
+      }
+    };
+    load();
+  }, [selectedExamType, selectedTerm, selectedYear]);
 
   const currentSubjects = getSubjectsByClass(selectedClass);
 
@@ -102,6 +120,32 @@ const ResultsManager = () => {
     }
   };
 
+  const handleCreateLock = async () => {
+    try {
+      const status = await setLockConfig({
+        academicYear: selectedYear,
+        term: selectedTerm,
+        examType: selectedExamType,
+        gracePeriodMinutes: Number(lockMinutes)
+      });
+      setLockStatus(status);
+      showFeedback('Lock scheduled successfully.', setFeedback);
+    } catch (err) {
+      showFeedback(`Lock failed: ${err.message}`, setFeedback);
+    }
+  };
+
+  const handleRemoveLock = async () => {
+    if (!lockStatus.id) return;
+    try {
+      await clearLock(lockStatus.id);
+      setLockStatus({ locked: false, effectiveAt: null, id: null, gracePeriodMinutes: 10 });
+      showFeedback('Lock removed successfully.', setFeedback);
+    } catch (err) {
+      showFeedback(`Unlock failed: ${err.message}`, setFeedback);
+    }
+  };
+
   const handleSubmit = async e => {
     e.preventDefault();
 
@@ -146,7 +190,7 @@ const ResultsManager = () => {
 
   const styles = {
     container: {
-      background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+      background: 'linear-gradient(135deg, #bae6fd 0%, #7dd3fc 100%)',
       minHeight: '100vh',
       padding: '20px',
       fontFamily: '"Inter", "Segoe UI", Tahoma, Geneva, Verdana, sans-serif'
@@ -167,9 +211,7 @@ const ResultsManager = () => {
     title: {
       fontSize: '3rem',
       fontWeight: '700',
-      background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-      WebkitBackgroundClip: 'text',
-      WebkitTextFillColor: 'transparent',
+      color: '#000080',
       marginBottom: '10px',
       letterSpacing: '-1px'
     },
@@ -194,11 +236,35 @@ const ResultsManager = () => {
       flexDirection: 'column',
       gap: '8px'
     },
-    label: {
-      fontSize: '0.9rem',
-      fontWeight: '600',
+    lockPanel: {
+      background: '#ffffff',
+      borderRadius: '16px',
+      padding: '24px',
+      marginBottom: '32px',
+      boxShadow: '0 4px 20px rgba(0, 0, 0, 0.05)',
+      border: '1px solid #e5e7eb'
+    },
+    lockHeader: {
+      fontSize: '1.1rem',
+      fontWeight: '700',
+      color: '#1d4ed8',
+      marginBottom: '12px'
+    },
+    lockRow: {
+      display: 'flex',
+      flexWrap: 'wrap',
+      gap: '16px',
+      alignItems: 'center'
+    },
+    lockInput: {
+      padding: '12px 16px',
+      borderRadius: '12px',
+      border: '2px solid #e5e7eb',
+      fontSize: '1rem',
       color: '#374151',
-      letterSpacing: '0.5px'
+      background: '#fff',
+      outline: 'none',
+      minWidth: '140px'
     },
     select: {
       padding: '12px 16px',
@@ -443,7 +509,7 @@ const ResultsManager = () => {
                   padding: '12px 16px',
                   borderRadius: '12px',
                   border: 'none',
-                  background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
+                  background: '#4169E1',
                   color: '#fff',
                   cursor: 'pointer',
                   fontSize: '1rem',
@@ -472,6 +538,45 @@ const ResultsManager = () => {
             <div style={{ fontSize: '0.9rem', color: '#6b7280', marginBottom: '4px' }}>Total Results</div>
             <div style={{ fontSize: '2rem', fontWeight: '700', color: '#1f2937' }}>
               {filteredResults.length}
+            </div>
+          </div>
+        </div>
+
+        <div style={styles.lockPanel}>
+          <div style={styles.lockHeader}>Admin lock controls</div>
+          <div style={styles.lockRow}>
+            <div>
+              <div style={{ fontSize: '0.95rem', color: '#374151', marginBottom: '4px' }}>Current lock state</div>
+              <div style={{ fontSize: '1rem', fontWeight: '700', color: lockStatus.locked ? '#b91c1c' : '#16a34a' }}>
+                {lockStatus.locked ? 'Locked for teacher entry' : 'Open for teacher entry'}
+              </div>
+              {lockStatus.effectiveAt && (
+                <div style={{ fontSize: '0.9rem', color: '#4b5563', marginTop: '6px' }}>
+                  Effective at: {new Date(lockStatus.effectiveAt).toLocaleString()}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label style={styles.label}>Grace period (minutes)</label>
+              <input
+                type="number"
+                min="0"
+                value={lockMinutes}
+                onChange={e => setLockMinutes(e.target.value)}
+                style={styles.lockInput}
+              />
+            </div>
+
+            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+              <button type="button" onClick={handleCreateLock} style={styles.buttonPrimary}>
+                🔒 Lock marks
+              </button>
+              {lockStatus.id && (
+                <button type="button" onClick={handleRemoveLock} style={styles.buttonSecondary}>
+                  🔓 Unlock marks
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -553,11 +658,11 @@ const ResultsManager = () => {
               style={{
                 padding: '12px 20px',
                 borderRadius: '12px',
-                background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
+                background: '#4169E1',
                 color: '#fff',
                 textDecoration: 'none',
                 fontWeight: 600,
-                boxShadow: '0 4px 16px rgba(99, 102, 241, 0.3)',
+                boxShadow: '0 4px 16px rgba(65, 105, 225, 0.3)',
                 whiteSpace: 'nowrap'
               }}
             >

@@ -53,7 +53,7 @@ const ChangePassword = () => {
   };
 
   const styles = {
-    page: { minHeight: '100vh', background: '#f8fafc' },
+    page: { minHeight: '100vh', background: 'linear-gradient(135deg, #bae6fd 0%, #7dd3fc 100%)' },
     content: { maxWidth: '500px', margin: '0 auto', padding: '40px 20px' },
     card: {
       background: '#fff',
@@ -61,7 +61,7 @@ const ChangePassword = () => {
       padding: '40px',
       boxShadow: '0 4px 20px rgba(0,0,0,0.08)'
     },
-    title: { fontSize: '1.5rem', fontWeight: '700', color: '#1e293b', marginBottom: '8px' },
+    title: { fontSize: '1.5rem', fontWeight: '700', color: '#000080', marginBottom: '8px' },
     subtitle: { color: '#64748b', marginBottom: '32px', fontSize: '0.95rem' },
     label: { display: 'block', fontWeight: '600', color: '#374151', marginBottom: '6px', fontSize: '0.9rem' },
     input: {
@@ -79,7 +79,7 @@ const ChangePassword = () => {
       padding: '14px',
       borderRadius: '10px',
       border: 'none',
-      background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+      background: '#4169E1',
       color: '#fff',
       fontSize: '1rem',
       fontWeight: '600',

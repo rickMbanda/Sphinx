@@ -36,7 +36,8 @@ router.post('/login', async (req, res) => {
         username: user.username,
         name: user.name,
         role: user.role,
-        assignedClass: user.assignedClass
+        assignedClass: user.assignedClass,
+        allowedExamType: user.allowedExamType || 'opener'
       }
     });
   } catch (err) {
@@ -51,7 +52,8 @@ router.get('/me', authenticate, async (req, res) => {
     username: req.user.username,
     name: req.user.name,
     role: req.user.role,
-    assignedClass: req.user.assignedClass
+    assignedClass: req.user.assignedClass,
+    allowedExamType: req.user.allowedExamType || 'opener'
   });
 });
 
@@ -98,7 +100,7 @@ router.get('/users', authenticate, adminOnly, async (req, res) => {
 // POST /api/auth/users - create new user
 router.post('/users', authenticate, adminOnly, async (req, res) => {
   try {
-    const { username, password, name, role, assignedClass } = req.body;
+    const { username, password, name, role, assignedClass, allowedExamType } = req.body;
 
     if (!username || !password || !name || !role) {
       return res.status(400).json({ error: 'Username, password, name, and role are required' });
@@ -113,7 +115,14 @@ router.post('/users', authenticate, adminOnly, async (req, res) => {
       return res.status(400).json({ error: 'Username already exists' });
     }
 
-    const user = new User({ username, password, name, role, assignedClass: assignedClass || null });
+    const user = new User({
+      username,
+      password,
+      name,
+      role,
+      assignedClass: assignedClass || null,
+      allowedExamType: allowedExamType || 'opener'
+    });
     await user.save();
 
     res.status(201).json({
@@ -121,7 +130,8 @@ router.post('/users', authenticate, adminOnly, async (req, res) => {
       username: user.username,
       name: user.name,
       role: user.role,
-      assignedClass: user.assignedClass
+      assignedClass: user.assignedClass,
+      allowedExamType: user.allowedExamType
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -131,10 +141,15 @@ router.post('/users', authenticate, adminOnly, async (req, res) => {
 // PUT /api/auth/users/:id - update user info
 router.put('/users/:id', authenticate, adminOnly, async (req, res) => {
   try {
-    const { name, role, assignedClass } = req.body;
+    const { name, role, assignedClass, allowedExamType } = req.body;
     const user = await User.findByIdAndUpdate(
       req.params.id,
-      { name, role, assignedClass: assignedClass || null },
+      {
+        name,
+        role,
+        assignedClass: assignedClass || null,
+        allowedExamType: allowedExamType || 'opener'
+      },
       { new: true, select: '-password' }
     );
 

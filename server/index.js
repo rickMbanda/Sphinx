@@ -4,6 +4,7 @@ const cors = require('cors');
 const resultsRouter  = require('./routes/results');
 const authRouter     = require('./routes/auth');
 const studentsRouter = require('./routes/students');
+const locksRouter    = require('./routes/locks');
 const { authenticate } = require('./middleware/auth');
 const User = require('./models/User');
 
@@ -44,6 +45,9 @@ app.use('/api/results',  authenticate, resultsRouter);
 
 // Students routes — new structured upsert endpoints (also protected)
 app.use('/api/students', authenticate, studentsRouter);
+
+// Locks routes (protected - require login)
+app.use('/api/locks', authenticate, locksRouter);
 
 const PORT = process.env.PORT || 3001;
 app.listen(PORT, '0.0.0.0', () => console.log(`Server running on port ${PORT}`));

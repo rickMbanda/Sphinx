@@ -21,7 +21,7 @@
 }
 
 .nav-button {
-  background: linear-gradient(90deg, #4f8cff 0%, #2355d6 100%);
+  background: #000080;
   color: #fff;
   border: none;
   border-radius: 8px;
@@ -29,21 +29,21 @@
   font-size: 1.05em;
   font-weight: 500;
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(79,140,255,0.08);
+  box-shadow: 0 2px 8px rgba(0, 0, 80, 0.15);
   transition: background 0.2s, transform 0.2s, box-shadow 0.2s;
 }
 
 .nav-button:hover,
 .nav-button:focus {
-  background: linear-gradient(90deg, #2355d6 0%, #4f8cff 100%);
+  background: #000066;
   transform: translateY(-2px) scale(1.03);
   outline: none;
-  box-shadow: 0 4px 12px rgba(35,85,214,0.15);
+  box-shadow: 0 4px 12px rgba(0, 0, 80, 0.25);
 }
 
 .nav-button.active {
-  background: linear-gradient(90deg, #2355d6 0%, #4f8cff 100%);
-  box-shadow: 0 4px 12px rgba(35,85,214,0.2);
+  background: #000066;
+  box-shadow: 0 4px 12px rgba(0, 0, 80, 0.25);
   transform: translateY(-1px);
 }
 
@@ -68,7 +68,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.6em;
-  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  background: #000080;
   color: #fff;
   border: none;
   border-radius: 12px;
@@ -76,23 +76,23 @@
   font-size: 1.05em;
   font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(99, 102, 241, 0.3);
+  box-shadow: 0 4px 14px rgba(0, 0, 80, 0.3);
   transition: transform 0.2s, box-shadow 0.2s, background 0.2s;
   letter-spacing: 0.3px;
 }
 
 .exam-type-button:hover,
 .exam-type-button:focus {
-  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
-  box-shadow: 0 6px 18px rgba(99, 102, 241, 0.45);
+  background: #000066;
+  box-shadow: 0 6px 18px rgba(0, 0, 80, 0.45);
   transform: translateY(-1px);
   outline: none;
 }
 
 .exam-type-button.active,
 .exam-type-button.open {
-  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
-  box-shadow: 0 6px 20px rgba(79, 70, 229, 0.5);
+  background: #000066;
+  box-shadow: 0 6px 20px rgba(0, 0, 80, 0.5);
 }
 
 .exam-type-icon {
@@ -151,12 +151,12 @@
 }
 
 .exam-type-menu-item.active {
-  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  background: #000080;
   color: #fff;
 }
 
 .exam-type-menu-item.active:hover {
-  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  background: #000066;
   color: #fff;
 }
 

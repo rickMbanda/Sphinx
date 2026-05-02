@@ -1,10 +1,7 @@
 // All results routes now read from the StudentRecord model on the backend.
 // Auth token is required for every request.
 
-const getBaseUrl = () =>
-  window.location.hostname === 'localhost'
-    ? 'http://localhost:5000/api/results'
-    : `${window.location.protocol}//${window.location.hostname}:5000/api/results`;
+const getBaseUrl = () => '/api/results';
 
 const authHeaders = () => ({
   'Content-Type': 'application/json',
